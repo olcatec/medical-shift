@@ -157,8 +157,13 @@ describe('シフト作成者と管理者の権限', () => {
   it('公開した版は、作成者にも書き換えや削除ができない', async () => {
     const version = (uid: string, id: string) => doc(as(uid), `facilities/A/versions/${id}`)
     await assertSucceeds(list('schedulerA', 'facilities/A/versions'))
-    await assertSucceeds(setDoc(version('schedulerA', '2027-01_002'), { month: '2027-01' }))
-    await assertFails(setDoc(version('schedulerA', '2027-01_002'), { month: '2027-02' }))
+    const doc2 = { month: '2027-01', version: 2, rows: {}, staff: [], sections: [], publishedAt: new Date(), publishedBy: 'schedulerA', note: '' }
+    // 番号のずれた控えや、ほかの人の名前の控えは作れない
+    await each([{ month: '2027-02' }, { version: 3 }, { publishedBy: 'adminA' }, { rows: null }, { extra: 1 }], (over) =>
+      assertFails(setDoc(version('schedulerA', '2027-01_002'), { ...doc2, ...over })))
+    await assertFails(setDoc(version('schedulerA', 'x'), doc2))
+    await assertSucceeds(setDoc(version('schedulerA', '2027-01_002'), doc2))
+    await assertFails(setDoc(version('schedulerA', '2027-01_002'), { ...doc2, note: '書き換え' }))
     await assertFails(deleteDoc(version('schedulerA', '2027-01_001')))
     await assertFails(setDoc(version('staff1A', '2027-01_003'), {}))
     // データの読み込みで置き換えるため、管理者にだけ認める

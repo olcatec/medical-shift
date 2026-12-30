@@ -168,7 +168,18 @@ service cloud.firestore {
       }
       // 公開した版の控え。あとから変えられない。管理者の変更と削除は、データの置き換えのためにだけ使う
       match /versions/{id} {
-        allow read, create: if isPlanner(fid);
+        function validVersion() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['month', 'version', 'rows', 'staff', 'sections', 'publishedAt', 'publishedBy', 'note'])
+            && id.matches('[0-9]{4}-(0[1-9]|1[0-2])_[0-9]{3,4}')
+            && d.month == id[0:7] && d.version is int && int(id[8:id.size()]) == d.version
+            && d.rows is map && d.staff is list && d.sections is list
+            && d.publishedAt is timestamp && d.note is string && d.note.size() <= 300
+            // ほかの人の名前では残せない。空は、版の管理を始める前に公開したもの
+            && d.publishedBy in ['', member(fid).name, request.auth.token.get('email', '')];
+        }
+        allow read: if isPlanner(fid);
+        allow create: if isAdmin(fid) || (isPlanner(fid) && validVersion());
         allow update, delete: if isAdmin(fid);
       }
 
