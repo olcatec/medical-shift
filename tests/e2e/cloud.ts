@@ -254,6 +254,22 @@ try {
   await other.getByRole('button', { name: '第二病院' }).click()
   await other.getByRole('banner').getByText('第二病院').waitFor()
 
+  // 書き出したファイルを別の病院に読み込む。前の内容は先にダウンロードされる
+  await admin.getByRole('link', { name: 'データ', exact: true }).click()
+  const [file] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'ファイルに保存' }).click()])
+  assert.match(file.suggestedFilename(), /^シフト作成_テスト病院_\d{8}\.json$/)
+  other.on('dialog', (d) => d.accept())
+  await other.getByRole('link', { name: 'データ', exact: true }).click()
+  await other.getByLabel('読み込むファイル').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+  await other.getByText('このアプリのデータファイルではありません').waitFor()
+  await other.getByLabel('読み込むファイル').setInputFiles(await file.path())
+  await other.getByText('スタッフ2名、部門1、').waitFor()
+  if (shots) await other.screenshot({ path: `${shots}/data.png`, fullPage: true })
+  await Promise.all([other.waitForEvent('download'), other.getByRole('button', { name: '置き換える' }).click()])
+  await other.getByText('読み込みました').waitFor()
+  await other.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await other.getByLabel('技士 太郎の氏名').waitFor()
+
   // 病院の停止
   await seed(`facilities/${FID}`, { name: { stringValue: 'テスト病院' }, suspended: { booleanValue: true } })
   await admin.goto(`${URL_}/staff`)

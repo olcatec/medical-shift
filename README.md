@@ -5,6 +5,7 @@
 > 開発中です。初期設定から、休暇希望の収集、シフトの自動作成、手直し、公開、印刷まで動きます。実際の施設での検証はまだ行っていません。
 
 - [自分のFirebaseに導入する](docs/self-hosting.md)
+- [PC版（Windows）](docs/desktop.md)
 - [開発プラン](docs/plan.md)
 - [自動作成の検証結果](docs/spike-solver.md)
 - [貢献ガイド](CONTRIBUTING.md) / [脆弱性の報告](SECURITY.md)
@@ -15,6 +16,7 @@
 - 習熟度、相性、希望、連勤、当直、オンコールを考慮した自動作成
 - 表からの手直しと、違反や人員不足の表示
 - スタッフへの公開、CSV・印刷・PDF
+- 全データの書き出しと読み込み（バックアップ、Web版とPC版の引っ越し）
 
 ログイン画面の「ログインせずにデモを試す」（`/demo`）で、架空の30名のデータを使って試せます。
 
@@ -45,7 +47,9 @@ npm run test:electron      # Electron版
 | `src/data` | 保存処理。`store.ts` を Firestore版とPC版が実装する |
 | `src/app` | 画面 |
 | `firestore.rules` | 病院間の分離と権限 |
+| `electron` | PC版の本体。保存、バックアップ、更新 |
 | `scripts/setup.ts` | 導入コマンド |
+| `scripts/package.ts`、`scripts/release.ts` | PC版のインストーラーと、更新の署名 |
 
 ## ライセンス
 [AGPL-3.0](LICENSE)

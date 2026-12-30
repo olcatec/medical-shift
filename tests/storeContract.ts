@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
+import { serialize } from '../src/data/local.ts'
 import type { FacilityStore } from '../src/data/store.ts'
+import { parseImport } from '../src/data/transfer.ts'
+import { sample } from './helpers.ts'
 
 /** Firestore版とPC版が同じ動きをすることを確かめる共通テスト */
 export function storeContract(open: () => Promise<FacilityStore>) {
@@ -43,6 +46,20 @@ export function storeContract(open: () => Promise<FacilityStore>) {
     await s.commit([set('2027-01'), set('2027-02')])
     const v = await until<{ id: string }[]>((n) => s.watch('requests', n, undefined, { month: '2027-02' }), (x) => x.length > 0)
     expect(v.map((x) => x.id)).toEqual(['2027-02_a'])
+  })
+
+  it('全データを書き出し、別の保存先へそのまま移せる', async () => {
+    const [from, to] = [await open(), await open()]
+    const source = parseImport(serialize(await sample(500)))
+    await from.replaceAll(source)
+    const file = serialize(await from.readAll(), new Date())
+    expect(parseImport(file)).toEqual(source)
+
+    await to.commit([{ type: 'set', collection: 'staff', id: 'old', data: staff('消える人') }])
+    const seen = until<{ id: string }[]>((n) => to.watch('staff', n), (v) => v.length === 30 && !v.some((x) => x.id === 'old'))
+    await to.replaceAll(parseImport(file))
+    await seen
+    expect(await to.readAll()).toEqual(source)
   })
 
   it('複数の変更と削除をまとめて反映する', async () => {

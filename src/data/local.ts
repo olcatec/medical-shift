@@ -15,8 +15,8 @@ const VERSION = 1
 const empty = () => Object.fromEntries(COLLECTIONS.map((c) => [c, {}])) as Data
 
 // 日付は { $date: ISO文字列 } として保存する
-export function serialize(data: Data): string {
-  return JSON.stringify({ format: FORMAT, version: VERSION, data }, function (this: any, key, value) {
+export function serialize(data: Data, exportedAt?: Date): string {
+  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt, data }, function (this: any, key, value) {
     return this[key] instanceof Date ? { $date: this[key].toISOString() } : value
   })
 }
@@ -46,6 +46,18 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
     return doc ? { ...structuredClone(doc), id } : null
   }
 
+  /** 書き込みに失敗したら、画面にも反映しない */
+  const update = (make: () => Data, changed: readonly CollectionName[]) => {
+    const job = queue.then(async () => {
+      const next = make()
+      await persistence.save(serialize(next))
+      data = next
+      for (const c of changed) for (const emit of [...(listeners.get(c) ?? [])]) emit()
+    })
+    queue = job.catch(() => {})
+    return job
+  }
+
   return {
     newId: () => crypto.randomUUID().replaceAll('-', '').slice(0, 20),
     watch: (c, next, _, filter) => listen(c, () => {
@@ -53,23 +65,19 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
       next(Object.keys(data[c]).sort().map((id) => read(c, id)).filter(matches) as never)
     }),
     watchDoc: (c, id, next) => listen(c, () => next(read(c, id) as never)),
-    commit(writes) {
-      const job = queue.then(async () => {
-        const draft: Data = { ...data }
-        for (const w of writes) {
-          draft[w.collection] = { ...draft[w.collection] }
-          if (w.type === 'delete') delete draft[w.collection][w.id]
-          else draft[w.collection][w.id] = plain(w.data)
-        }
-        // 書き込みに失敗したら、画面にも反映しない
-        await persistence.save(serialize(draft))
-        data = draft
-        for (const c of new Set(writes.map((w) => w.collection))) {
-          for (const emit of [...(listeners.get(c) ?? [])]) emit()
-        }
-      })
-      queue = job.catch(() => {})
-      return job
+    commit: (writes) => update(() => {
+      const draft: Data = { ...data }
+      for (const w of writes) {
+        draft[w.collection] = { ...draft[w.collection] }
+        if (w.type === 'delete') delete draft[w.collection][w.id]
+        else draft[w.collection][w.id] = plain(w.data)
+      }
+      return draft
+    }, [...new Set(writes.map((w) => w.collection))]),
+    async readAll() {
+      await queue
+      return structuredClone(data)
     },
+    replaceAll: (next) => update(() => plain(next), COLLECTIONS),
   }
 }

@@ -5,6 +5,8 @@ dist/
 .firebase/
 *-debug.log
 dist-e2e/
+release/
+*.pem
 .firebaserc
 config.local.json
 firebase.setup.json

@@ -1,37 +1,26 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
-import { open, readFile, rename, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { openStorage } from './storage.js'
+import { createUpdater } from './updater.js'
 
 // file:// ではモジュールWorkerとWasmを読めないため、専用の app:// で配信する
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 
-const root = path.join(import.meta.dirname, '..', 'dist')
+const base = path.join(import.meta.dirname, '..')
+const root = path.join(base, 'dist')
+const userData = app.getPath('userData')
+const storage = openStorage(userData)
 
-const dataFile = () => path.join(app.getPath('userData'), 'data.json')
-
-ipcMain.handle('data:load', async () => {
-  try {
-    return await readFile(dataFile(), 'utf8')
-  } catch (e) {
-    if (e.code === 'ENOENT') return null
-    throw e
-  }
-})
-// 途中で電源が切れても壊れないよう、別ファイルに書き終えてから置き換える
-ipcMain.handle('data:save', async (_, text) => {
-  const temp = `${dataFile()}.tmp`
-  const file = await open(temp, 'w')
-  try {
-    await file.writeFile(text, 'utf8')
-    await file.sync()
-  } finally {
-    await file.close()
-  }
-  await rename(temp, dataFile())
-})
+ipcMain.handle('data:load', () => storage.load())
+ipcMain.handle('data:save', (_, text) => storage.save(text))
+ipcMain.handle('backup:list', () => storage.list())
+ipcMain.handle('backup:create', () => storage.backup('import'))
+ipcMain.handle('backup:restore', (_, name) => storage.restore(String(name)))
 
 ipcMain.handle('pdf:save', async (event, name) => {
   const { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
@@ -39,6 +28,35 @@ ipcMain.handle('pdf:save', async (event, name) => {
   })
   if (canceled) return
   await writeFile(filePath, await event.sender.printToPDF({ landscape: true, pageSize: 'A4', printBackground: true }))
+})
+
+// 更新。確認するかどうかはPCごとの設定で、シフトのデータとは別に持つ
+const preferences = path.join(userData, 'preferences.json')
+let autoUpdate = true
+/** 更新元と公開鍵は、ビルド時に package.json へ書き込む（scripts/package.ts） */
+const { update = {} } = JSON.parse(await readFile(path.join(base, 'package.json'), 'utf8'))
+const updater = createUpdater({
+  ...(app.isPackaged ? update : {}), current: app.getVersion(), dir: path.join(userData, 'updates'), fetch: (url, init) => net.fetch(url, init),
+  onState: (state) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state) },
+})
+const updateInfo = () => ({ current: app.getVersion(), auto: autoUpdate, state: updater.state() })
+ipcMain.handle('update:info', updateInfo)
+ipcMain.handle('update:check', async () => { await updater.check(); return updateInfo() })
+ipcMain.handle('update:auto', async (_, on) => {
+  autoUpdate = on === true
+  await writeFile(preferences, JSON.stringify({ autoUpdate }))
+  if (autoUpdate) void updater.check()
+  return updateInfo()
+})
+ipcMain.handle('update:install', async () => {
+  const file = await updater.installer()
+  await storage.backup('update') // 進行中の保存が終わるのも待つ
+  await new Promise((resolve, reject) => {
+    const child = spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' })
+    child.once('error', () => reject(new Error('更新を始められませんでした')))
+    child.once('spawn', () => { child.unref(); resolve() })
+  })
+  app.quit()
 })
 
 // 2つ同時に開くと互いの保存を消してしまうため、1つだけにする
@@ -49,7 +67,7 @@ app.on('second-instance', () => {
   window?.focus()
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   protocol.handle('app', (request) => {
     const { pathname } = new URL(request.url)
     const file = path.join(root, decodeURIComponent(pathname === '/' ? '/index.html' : pathname))
@@ -61,6 +79,7 @@ app.whenReady().then(() => {
     height: 860,
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   })
+  window.setMenuBarVisibility(false)
   window.webContents.on('will-navigate', (e) => { if (!e.url.startsWith('app://local/')) e.preventDefault() })
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url === 'app://local/licenses.txt') return { action: 'allow' }
@@ -68,5 +87,10 @@ app.whenReady().then(() => {
     return { action: 'deny' }
   })
   window.loadURL('app://local/')
+
+  autoUpdate = await readFile(preferences, 'utf8').then((t) => JSON.parse(t).autoUpdate !== false, () => true)
+  const check = () => { if (autoUpdate) void updater.check() }
+  check()
+  setInterval(check, 24 * 60 * 60 * 1000)
 })
 app.on('window-all-closed', () => app.quit())

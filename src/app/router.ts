@@ -7,7 +7,7 @@ declare module 'vue-router' {
     public?: boolean
     /** 病院に所属していなくても開ける */
     outside?: boolean
-    needs?: 'planner' | 'admin'
+    needs?: 'planner' | 'admin' | 'keeper'
   }
 }
 
@@ -24,6 +24,7 @@ export const router = createRouter({
     { path: '/my-requests/:month?', component: () => import('./pages/MyRequestsPage.vue'), props: true },
     { path: '/staff', component: () => import('./pages/StaffPage.vue'), meta: { needs: 'planner' } },
     { path: '/members', component: () => import('./pages/MembersPage.vue'), meta: { needs: 'admin' } },
+    { path: '/data', component: () => import('./pages/DataPage.vue'), meta: { needs: 'keeper' } },
     { path: '/join/:facilityId/:code', component: () => import('./pages/JoinPage.vue'), props: true, meta: { outside: true } },
     { path: '/demo', component: () => import('./pages/DemoPage.vue'), meta: { public: true } },
     { path: '/:rest(.*)*', redirect: '/' },

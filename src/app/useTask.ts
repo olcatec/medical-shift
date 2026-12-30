@@ -20,7 +20,8 @@ export function describeError(e: unknown): string {
     if (IGNORED.includes(e.code)) return ''
     return MESSAGES[e.code] ?? `エラーが発生しました（${e.code}）`
   }
-  return e instanceof Error ? e.message : String(e)
+  // PC版の本体から届くエラーには、英語の前置きが付く
+  return (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 }
 
 /** 二重送信を防ぎ、失敗を画面に出す */

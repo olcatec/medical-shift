@@ -1,6 +1,6 @@
 import type { User } from 'firebase/auth'
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import { fromFirestore } from './firestore.ts'
@@ -87,6 +87,7 @@ export function openAccess(db: Firestore) {
     },
     updateMember: (fid: string, uid: string, change: Partial<Pick<MemberDoc, 'role' | 'staffId'>>) =>
       updateDoc(doc(sub(fid, 'members'), uid), change),
+    listMembers: async (fid: string) => (await getDocsFromServer(sub(fid, 'members'))).docs.map((d) => d.data() as MemberDoc),
     removeMember: (fid: string, uid: string) => deleteDoc(doc(sub(fid, 'members'), uid)),
   }
 }

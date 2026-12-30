@@ -1,7 +1,9 @@
 {
   "name": "medical-shift",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "author": "OLCATEC",
+  "main": "electron/main.js",
   "description": "臨床工学技士など、シフトで働く医療従事者向けのシフト作成ツール",
   "license": "AGPL-3.0-only",
   "repository": {
@@ -20,6 +22,8 @@
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "test:electron": "npm run build && node tests/e2e/electron.ts",
     "electron": "npm run build && electron electron/main.js",
+    "package": "npm run build && node scripts/package.ts",
+    "test:installer": "node tests/e2e/installer.ts",
     "seed": "node scripts/seed-dev.ts",
     "setup": "node scripts/setup.ts",
     "deploy": "npm run build && firebase deploy --only firestore,hosting"
@@ -36,6 +40,7 @@
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "firebase-tools": "^15.40.0",
     "playwright": "^1.66.1",
     "tailwindcss": "^4.3.5",

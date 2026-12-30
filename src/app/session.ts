@@ -33,6 +33,8 @@ export const session = shallowReactive({
   pending: 0,
 })
 export const isPlanner = computed(() => session.current?.role === 'admin' || session.current?.role === 'scheduler')
+/** 全データの書き出しと置き換えができる人。PC版では使う人全員 */
+export const isKeeper = computed(() => session.current?.role === 'admin')
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
 
 let cloud: { config: AppConfig; auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null
@@ -81,7 +83,7 @@ export const leaveDemo = () => location.assign('/')
 
 function fail(e: unknown) {
   if (session.demo) return
-  session.error = e instanceof Error ? e.message : String(e)
+  session.error = e instanceof SyntaxError ? 'データファイルが壊れています' : e instanceof Error ? e.message : String(e)
   session.phase = 'failed'
 }
 

@@ -1,6 +1,6 @@
 // Electron版: 初期設定から希望の入力までと、再起動後もデータが残ること、自動作成が動くこと
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright'
@@ -197,6 +197,40 @@ try {
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('技士 一郎の氏名').waitFor()
   assert.equal(await readFile(path.join(dir, 'data.json'), 'utf8'), before)
+
+  // 書き出し、読み込みで置き換え、自動バックアップから戻す
+  const exported = path.join(dir, 'export.json')
+  await app.evaluate(({ session }, savePath) => { session.defaultSession.on('will-download', (_, item) => item.setSavePath(savePath)) }, exported)
+  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await page.getByText('更新を自動で受け取りません').waitFor()
+  await click('ファイルに保存')
+  let text = ''
+  for (let i = 0; i < 50 && !text; i++) { await page.waitForTimeout(100); text = await readFile(exported, 'utf8').catch(() => '') }
+  const file = JSON.parse(text)
+  assert.deepEqual(file.data, JSON.parse(before).data)
+  file.data.staff = { only: { name: '移行した人', order: 1, active: true } }
+  await page.getByLabel('読み込むファイル').setInputFiles({ name: 'move.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+  await page.getByText('スタッフ1名、').waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/data-pc.png`, fullPage: true })
+  await click('置き換える')
+  await page.getByText('読み込みました').waitFor()
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByLabel('移行した人の氏名').waitFor()
+  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await page.getByRole('listitem').filter({ hasText: '読み込む前' }).getByRole('button', { name: 'この時点に戻す' }).click()
+  await page.getByRole('heading', { name: 'シフト作成' }).waitFor()
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByLabel('技士 一郎の氏名').waitFor()
+
+  // データファイルが壊れても、バックアップから戻せる
+  await app.close()
+  await writeFile(path.join(dir, 'data.json'), '{"format":"medical')
+  ;({ app, page } = await launch())
+  page.on('dialog', (d) => d.accept())
+  await page.getByText('データファイルが壊れています').waitFor()
+  await page.getByRole('listitem').filter({ hasText: '復元する前' }).getByRole('button', { name: 'この時点に戻す' }).click()
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByLabel('移行した人の氏名').waitFor()
   console.log('electron: ok')
 } finally {
   await app.close()
