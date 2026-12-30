@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth } from '../../domain/calendar.ts'
-import { countRequests, cycleRequest, REQUEST_LABEL, REQUEST_MARK, toggleNoNight } from '../../domain/requests.ts'
+import { countRequests, REQUEST_LABEL, REQUEST_MARK, toggleNoNight, toggleRequest, type RequestType } from '../../domain/requests.ts'
+import RequestPicker from '../components/RequestPicker.vue'
 import { session } from '../session.ts'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
@@ -20,6 +21,7 @@ const period = computed(() => periods.value?.find((p) => p.id === month.value))
 const editable = computed(() => open.value.includes(month.value))
 const saved = watchDocument('requests', () => `${month.value}_${staffId}`)
 
+const type = ref<RequestType>('off')
 const days = ref<RequestDoc['days']>({})
 const text = (d: RequestDoc['days']) => JSON.stringify(Object.entries(d).sort())
 let base = text({})
@@ -55,19 +57,20 @@ const submit = () => run(() => store.commit([{ type: 'set', collection: 'request
     </nav>
     <p v-if="editable" class="mb-1">締切: {{ period!.deadline!.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }) }}</p>
     <p v-else class="mb-1">{{ period?.deadline ? '締め切りました。変更は管理者に相談してください。' : 'まだ募集していません。' }}</p>
-    <p v-if="editable" class="note mb-3">日付をタップして選び、最後に提出してください。理由の入力は不要です。<br />休み希望（×と△）の前日には、当直もオンコールも入りません。「免」の日も、日勤には入ります。人が足りない日は、当直などをお願いすることがあります。</p>
+    <p v-if="editable" class="note mb-3">希望の種類を選んでから、日付を押してください。もう一度押すと消えます。最後に提出してください。理由の入力は不要です。<br />休み希望（×と△）の前日には、当直もオンコールも入りません。「免」の日も、日勤には入ります。人が足りない日は、当直などをお願いすることがあります。</p>
 
+    <RequestPicker v-if="editable" v-model="type" class="mb-3" :counts="(k) => countRequests(days, k)" />
     <div class="grid grid-cols-7 gap-1 text-center">
       <span v-for="w in ['月', '火', '水', '木', '金', '土', '日']" :key="w" class="text-sm text-slate-600">{{ w }}</span>
       <span v-for="n in blanks" :key="`b${n}`"></span>
       <button v-for="(d, i) in calendar" :key="d.date" type="button" :disabled="!editable" class="flex h-14 flex-col items-center rounded border py-1"
         :class="[days[i + 1] ? COLOR[days[i + 1]!] : 'border-slate-200 bg-white', { 'cursor-pointer': editable }]"
-        :aria-label="`${i + 1}日: ${days[i + 1] ? REQUEST_LABEL[days[i + 1]!] : 'なし'}`" @click="days = cycleRequest(days, i + 1)">
+        :aria-label="`${i + 1}日: ${days[i + 1] ? REQUEST_LABEL[days[i + 1]!] : 'なし'}`" @click="days = toggleRequest(days, i + 1, type)">
         <span class="text-sm" :class="{ 'text-red-700': d.kind === 'sunday' || d.kind === 'holiday', 'text-blue-700': d.kind === 'saturday' }" :title="holiday(d.date)">{{ i + 1 }}</span>
         <span class="font-bold">{{ days[i + 1] ? REQUEST_MARK[days[i + 1]!] : '' }}</span>
       </button>
     </div>
-    <p class="mt-3 flex flex-wrap gap-x-4 text-sm">
+    <p v-if="!editable" class="mt-3 flex flex-wrap gap-x-4 text-sm">
       <span v-for="(l, k) in REQUEST_LABEL" :key="k">{{ REQUEST_MARK[k] }} {{ l }} {{ countRequests(days, k) }}日</span>
     </p>
     <button v-if="editable && (!full || exempt)" type="button" class="btn mt-3" @click="days = toggleNoNight(days, calendar.length)">{{ full ? '「免」をすべて外す' : '空いている日をすべて「免」にする' }}</button>

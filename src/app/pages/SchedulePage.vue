@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { DraftDoc } from '../../data/schema.ts'
+import type { DraftDoc, VersionDoc } from '../../data/schema.ts'
 import { buildProblem, planOf, rowsOf, type Rows } from '../../domain/build.ts'
 import { addMonths, monthLabel, thisMonth } from '../../domain/calendar.ts'
 import { check, onCallNeed, type Issue } from '../../domain/check.ts'
 import { findConflicts } from '../../domain/conflicts.ts'
+import { swapped, withCell } from '../../domain/edit.ts'
 import { describeConflict, describeIssue, groupIssues } from '../../domain/label.ts'
-import type { Cell } from '../../domain/types.ts'
+import type { Cell, Plan } from '../../domain/types.ts'
+import { diffShifts, lastPublished, publishWrites, snapshotOf } from '../../domain/versions.ts'
 import { useAutoSchedule } from '../autoSchedule.ts'
 import CellDialog from '../components/CellDialog.vue'
+import CopyText from '../components/CopyText.vue'
 import ExportButtons from '../components/ExportButtons.vue'
+import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
+import VersionList from '../components/VersionList.vue'
+import { session } from '../session.ts'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
@@ -33,10 +39,11 @@ const settings = watchDocument('settings', 'main')
 const period = watchDocument('periods', month)
 const draft = watchDocument('drafts', month)
 const published = watchDocument('schedules', month)
+const versions = collection('versions', () => ({ month: month.value }))
 const beforePublished = watchDocument('schedules', before)
 const beforeDraft = watchDocument('drafts', before)
 
-const loading = computed(() => [staff, skills, affinities, requests, nextRequests, settings, period, draft, published, beforePublished, beforeDraft]
+const loading = computed(() => [staff, skills, affinities, requests, nextRequests, settings, period, draft, published, versions, beforePublished, beforeDraft]
   .some((x) => x.value === undefined))
 const previous = computed(() => beforePublished.value?.rows ?? beforeDraft.value?.rows ?? null)
 const problem = computed(() => loading.value || !settings.value ? null : buildProblem({
@@ -59,7 +66,7 @@ const showAll = ref(false)
 const notice = ref('')
 const conflicts = ref<string[]>([])
 const editing = ref<{ staffId: string; day: number } | null>(null)
-watch(month, () => { editing.value = null; focus.value = null; notice.value = ''; conflicts.value = []; showAll.value = false; auto.cancel() })
+watch(month, () => { editing.value = null; publishing.value = false; focus.value = null; notice.value = ''; conflicts.value = []; showAll.value = false; auto.cancel() })
 
 const saveDraft = (rows: Rows, locks: DraftDoc['locks']) =>
   store.commit([{ type: 'set', collection: 'drafts', id: month.value, data: { rows, locks, updatedAt: new Date() } }])
@@ -96,19 +103,26 @@ const isLocked = (id: string, day: number) => draft.value?.locks[id]?.includes(d
 function applyEdit(cell: Cell, locked: boolean) {
   const { staffId, day } = editing.value!
   editing.value = null
-  const cells = [...rows.value[staffId]!]
-  cells[day] = cell
-  const others = (draft.value!.locks[staffId] ?? []).filter((d) => d !== day)
-  void run(() => saveDraft(
-    rowsOf(problem.value!, planOf(problem.value!, { ...rows.value, [staffId]: cells })),
-    { ...draft.value!.locks, [staffId]: locked ? [...others, day] : others }))
+  savePlan(withCell(problem.value!, plan.value!, staffId, day, cell), [staffId], day, locked)
+}
+function applySwap(other: string) {
+  const { staffId, day } = editing.value!
+  editing.value = null
+  savePlan(swapped(problem.value!, plan.value!, staffId, other, day), [staffId, other], day, true)
+}
+function savePlan(next: Plan, staffIds: string[], day: number, locked: boolean) {
+  const locks = { ...draft.value!.locks }
+  for (const id of staffIds) {
+    const others = (locks[id] ?? []).filter((d) => d !== day)
+    locks[id] = locked ? [...others, day] : others
+  }
+  void run(() => saveDraft(rowsOf(problem.value!, next), locks))
 }
 const lockCount = computed(() => problem.value?.locks.filter((l) => isLocked(l.staffId, l.day)).length ?? 0)
 const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予定はそのまま残ります。')) void run(() => saveDraft(rows.value, {})) }
 
 // 公開
-const names = <T extends { id: string; name: string }>(list: T[]) => list.map(({ id, name }) => ({ id, name }))
-const snapshot = computed(() => ({ rows: rows.value, staff: names(problem.value?.staff ?? []), sections: names(problem.value?.sections ?? []) }))
+const snapshot = computed(() => snapshotOf(rows.value, problem.value?.staff ?? [], problem.value?.sections ?? []))
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)
 const changed = computed(() => {
@@ -116,12 +130,39 @@ const changed = computed(() => {
   const { rows, staff, sections } = published.value
   return canonical({ rows, staff, sections }) !== canonical(snapshot.value)
 })
-function publish() {
-  if (errors.value && !confirm(`必ず守る条件の違反が${errors.value}件あります。このまま公開しますか？`)) return
-  void run(() => store.commit([{ type: 'set', collection: 'schedules', id: month.value, data: { ...snapshot.value, updatedAt: new Date() } }]))
+const publishing = ref(false)
+const release = (note: string) => publishWrites({
+  month: month.value, snapshot: snapshot.value, published: published.value!, versions: versions.value!, note, now: new Date(),
+  by: session.memberships?.find((m) => m.facilityId === session.current?.facilityId)?.name || session.user?.email || '',
+})
+const nextVersion = computed(() => (publishing.value ? release('').version : 1))
+/** 前に公開した版から予定が変わる人 */
+const changedNames = computed(() => {
+  const last = publishing.value ? lastPublished(published.value!, versions.value!) : null
+  if (!last) return null
+  const ids = diffShifts(last, snapshot.value)
+  return [...snapshot.value.staff, ...last.staff.filter((s) => !snapshot.value.staff.some((x) => x.id === s.id))].filter((s) => ids[s.id]).map((s) => s.name)
+})
+const publish = (note: string) => run(async () => {
+  await store.commit(release(note).writes)
+  publishing.value = false
+})
+/** 施設で使っている連絡手段に貼り付ける案内。PC版にはスタッフが開く画面がないので出さない */
+const message = computed(() => {
+  const p = published.value
+  if (!p || session.mode === 'local') return ''
+  const log = p.changes?.[0], latest = log && log.version === p.version ? log : undefined
+  const who = p.staff.filter((s) => latest?.staff[s.id]).map((s) => s.name)
+  const note = latest?.note ?? versions.value?.find((v) => v.version === p.version)?.note
+  return [`${monthLabel(month.value)}のシフトを${latest ? '変更' : '公開'}しました${p.version ? `（第${p.version}版）` : ''}。`, note,
+    who.length ? `予定が変わった方: ${who.length > 10 ? `${who.length}名` : who.join('、')}` : '', `${location.origin}/shifts/${month.value}`].filter(Boolean).join('\n')
+})
+function restore(v: VersionDoc) {
+  if (!confirm(`今の下書きを、第${v.version}版の内容に置き換えますか？ 公開中のシフトは変わりません。`)) return
+  void run(() => saveDraft(rowsOf(problem.value!, planOf(problem.value!, v.rows)), draft.value?.locks ?? {}))
 }
 function unpublish() {
-  if (confirm('公開を取り消しますか？ 作成中のシフトは残ります。')) void run(() => store.commit([{ type: 'delete', collection: 'schedules', id: month.value }]))
+  if (confirm('公開を取り消しますか？ スタッフから見えなくなります。作成中のシフトと、これまでの版は残ります。')) void run(() => store.commit([{ type: 'delete', collection: 'schedules', id: month.value }]))
 }
 
 // 日ごとの人数
@@ -162,7 +203,7 @@ const footer = computed(() => {
           <button class="btn-primary" :disabled="busy" @click="create">{{ draft ? '作り直す' : '自動作成' }}</button>
           <button v-if="!draft" class="btn" :disabled="busy" @click="run(() => saveDraft({}, {}))">空の表から手で作る</button>
           <template v-else>
-            <button class="btn" :disabled="busy || (!!published && !changed)" @click="publish">{{ published ? '変更を公開' : '公開する' }}</button>
+            <button class="btn" :disabled="busy || (!!published && !changed)" @click="publishing = true">{{ published ? '変更を公開' : '公開する' }}</button>
             <button v-if="published" class="btn" :disabled="busy" @click="unpublish">公開を取り消す</button>
             <button v-if="lockCount" class="btn" :disabled="busy" @click="unlockAll">固定をすべて外す（{{ lockCount }}件）</button>
             <ExportButtons :month="month" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows" />
@@ -170,11 +211,12 @@ const footer = computed(() => {
         </template>
       </div>
       <p class="note mt-2">
-        <template v-if="published">{{ changed ? '公開後に変更があります。スタッフにはまだ見えません。' : '公開中です。' }}</template>
+        <template v-if="published">{{ published.version ? `第${published.version}版を` : '' }}公開中です。{{ changed ? '公開後に変更があります。スタッフにはまだ見えません。' : '' }}</template>
         <template v-else-if="draft">まだ公開していません。</template>
         <template v-if="!previous"> 前月のシフトがないため、月初の連勤と当直明けは考慮していません。</template>
         <span v-if="notice" role="status"> {{ notice }}</span>
       </p>
+      <details v-if="message && !changed" class="mt-3 text-sm"><summary class="cursor-pointer">スタッフに送る案内文</summary><div class="mt-2"><CopyText :text="message" /></div></details>
       <div v-if="conflicts.length" class="mt-3 rounded bg-red-50 p-3 text-sm" role="alert">
         <p class="font-bold">次の点が矛盾しているため、作成できません。</p>
         <ul class="list-disc pl-5"><li v-for="c in conflicts" :key="c">{{ c }}</li></ul>
@@ -211,7 +253,9 @@ const footer = computed(() => {
       </section>
     </template>
 
-    <CellDialog v-if="editing && editingStaff" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :staff="editingStaff" :day="problem.days[editing.day]!"
-      :cell="rows[editing.staffId]![editing.day]!" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @close="editing = null" />
+    <VersionList v-if="versions!.length" :key="month" class="mt-4" :versions="versions!" :days="problem.days" :draft="plan ? snapshot : null" :current="published?.version ?? null" :busy="busy || creating" @restore="restore" />
+
+    <PublishDialog v-if="publishing && plan" :errors="errors" :version="nextVersion" :changed="changedNames" :busy="busy" @publish="publish" @close="publishing = false" />
+    <CellDialog v-if="editing && editingStaff && plan" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :plan="plan" :staff="editingStaff" :day="editing.day" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @swap="applySwap" @close="editing = null" />
   </template>
 </template>

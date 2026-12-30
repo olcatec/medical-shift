@@ -93,13 +93,13 @@ try {
   assert.equal(await page.getByLabel('希望の締切').count(), 0)
   await click('保存')
   await page.getByRole('button', { name: '変更を保存' }).waitFor()
-  // 続けてタップした直後に閉じても、最後の変更まで保存される（6回目で「休み必須」に戻る）
+  // 続けてタップした直後に閉じても、最後の変更まで保存される（奇数回なので「休み必須」が残る）
   await app.evaluate(({ ipcMain }) => { // 保存の遅いPCを再現する
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers
     const save = handlers.get('data:save')!
     handlers.set('data:save', async (...a) => { await new Promise((r) => setTimeout(r, 100)); return save(...a) })
   })
-  await page.getByRole('button', { name: '技士 二郎 3日: なし' }).evaluate((b: HTMLElement) => { for (let i = 0; i < 6; i++) b.click() })
+  await page.getByRole('button', { name: '技士 二郎 3日: なし' }).evaluate((b: HTMLElement) => { for (let i = 0; i < 5; i++) b.click() })
   await app.close()
 
   // 保存されたファイルの中身
@@ -165,6 +165,7 @@ try {
   await page.getByRole('button', { name: /^技士 二郎 3日: 休 希望: 休み必須/ }).waitFor()
   await click(/^技士 二郎 5日:/)
   await page.getByRole('dialog').getByRole('button', { name: /^透析/ }).click()
+  await page.getByRole('dialog').getByText('違反: 5日 技士 二郎さんは透析を担当しない設定です').waitFor()
   await click('決定')
   await click('違反: 5日 技士 二郎さんは透析を担当しない設定です')
   await click('作り直す')

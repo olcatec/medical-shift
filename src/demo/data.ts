@@ -18,7 +18,7 @@ export function demoPersistence(month: string): Persistence {
     affinities: Object.fromEntries(p.affinities.map((a) => [pairId(a.a, a.b), a])),
     settings: { main: { sections: p.sections, night: p.night, maxConsecutive: p.maxConsecutive, maxOffCut: p.maxOffCut, setupStep: null } },
     periods: { [month]: { deadline: null, offTarget: p.offTarget } },
-    requests, drafts: {}, schedules: {},
+    requests, drafts: {}, schedules: {}, versions: {},
   })
   return { load: async () => text, save: async (t) => { text = t } }
 }

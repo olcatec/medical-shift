@@ -24,6 +24,16 @@
       "collectionGroup": "schedules",
       "fieldPath": "rows",
       "indexes": []
+    },
+    {
+      "collectionGroup": "schedules",
+      "fieldPath": "changes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "versions",
+      "fieldPath": "rows",
+      "indexes": []
     }
   ]
 }

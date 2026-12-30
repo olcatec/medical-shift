@@ -1,4 +1,4 @@
-import type { Issue } from './check.ts'
+import { isOff, type Issue } from './check.ts'
 import type { Conflict } from './conflicts.ts'
 import type { Cell, Problem } from './types.ts'
 
@@ -18,6 +18,12 @@ export function cellLabel(c: Cell, short: Record<string, string>): string {
   if (c.after) return '明'
   const main = (c.sectionId ? short[c.sectionId] ?? '？' : '') + (c.night ? '当' : '') || '休'
   return c.onCall ? `${main}*${short[c.onCall] ?? '？'}` : main
+}
+
+/** 本人に見せる、1日の予定。例: ['透析', '当直'] */
+export function cellText(c: Cell, sections: Named[]): string[] {
+  const name = (id: string) => sections.find((k) => k.id === id)?.name ?? '（削除した部門）'
+  return [c.after ? '当直明け' : isOff(c) ? '休み' : c.sectionId ? name(c.sectionId) : '', c.night ? '当直' : '', c.onCall ? `待機: ${name(c.onCall)}` : ''].filter(Boolean)
 }
 
 export function toCsv(title: string, dates: string[], staff: Named[], rows: Record<string, Cell[]>, sections: Named[]): string {

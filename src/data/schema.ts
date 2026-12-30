@@ -1,5 +1,6 @@
 import type { Settings } from '../domain/setup.ts'
 import type { Affinity, Level, Plan, Request } from '../domain/types.ts'
+import type { ChangeLog, Snapshot } from '../domain/versions.ts'
 
 export type Role = 'admin' | 'scheduler' | 'staff'
 
@@ -20,12 +21,22 @@ export interface DraftDoc {
   locks: Record<string, number[]>
   updatedAt: Date
 }
-/** 公開したシフト。あとで部門や氏名を変えても過去の表が変わらないよう、名前も残す */
-export interface ScheduleDoc {
-  rows: Record<string, Plan[number]>
-  staff: { id: string; name: string }[]
-  sections: { id: string; name: string }[]
+/** 公開中のシフト。IDは月 */
+export interface ScheduleDoc extends Snapshot {
   updatedAt: Date
+  /** 版の番号。版の管理を始める前に公開したものにはない */
+  version?: number
+  /** 最近の変更。新しい順 */
+  changes?: ChangeLog[]
+}
+/** 公開した版の控え。IDは「月_番号」（2027-01_003）。公開するたびに1つ増え、あとから変えない */
+export interface VersionDoc extends Snapshot {
+  month: string
+  version: number
+  publishedAt: Date
+  /** 公開した人の氏名。PC版では空 */
+  publishedBy: string
+  note: string
 }
 
 /** 病院ごとのデータ。Firestore版とPC版で共通 */
@@ -38,10 +49,11 @@ export interface Collections {
   requests: RequestDoc
   drafts: DraftDoc
   schedules: ScheduleDoc
+  versions: VersionDoc
 }
 export type CollectionName = keyof Collections
 export const COLLECTIONS: CollectionName[] = [
-  'staff', 'skills', 'affinities', 'settings', 'periods', 'requests', 'drafts', 'schedules',
+  'staff', 'skills', 'affinities', 'settings', 'periods', 'requests', 'drafts', 'schedules', 'versions',
 ]
 
 export type WithId<T> = T & { id: string }

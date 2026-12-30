@@ -26,6 +26,7 @@ describe('データの読み込み', () => {
     ['習熟度が範囲外', (d) => { Object.values<any>(d.skills)[0].levels.or = 9 }, 'skills'],
     ['日付が文字列', (d) => { d.drafts['2027-02'].updatedAt = '昨日' }, 'drafts.2027-02.updatedAt'],
     ['月の形式が違う', (d) => { d.schedules['2027-13'] = d.schedules['2027-02'] }, 'schedules.2027-13'],
+    ['版のIDと中身が違う', (d) => { d.versions['2027-02_002'] = d.versions['2027-02_001'] }, 'versions.2027-02_002'],
     ['希望のIDと中身が違う', (d) => { Object.values<any>(d.requests)[0].staffId = 'other' }, 'requests'],
     ['Firestoreで使えないID', (d) => { d.staff.__x__ = { name: 'A', order: 0, active: true } }, 'staff.__x__'],
     ['IDに区切り文字', (d) => { d.staff['a/b'] = { name: 'A', order: 0, active: true } }, 'staff.a/b'],
@@ -33,6 +34,10 @@ describe('データの読み込み', () => {
     ['一覧が配列', (d) => { d.staff = [] }, 'staff'],
   ])('壊れた内容を、場所を示して断る: %s', async (_, change, at) => {
     expect(await edited(change)).toThrow(at)
+  })
+  it('版の管理を始める前のファイルも読める', async () => {
+    const read = await edited((d) => { delete d.versions; delete d.schedules['2027-02'].version; delete d.schedules['2027-02'].changes })
+    expect(read().versions).toEqual({})
   })
   it('知らない項目は取り除く', async () => {
     const read = await edited((d) => { d.staff.x = { name: 'A', order: 0, active: true, admin: true }; d.members = { me: {} } })

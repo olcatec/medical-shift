@@ -44,6 +44,7 @@ beforeEach(async () => {
       await setDoc(at('settings/main'), {})
       await setDoc(at('drafts/2027-02'), {})
       await setDoc(at('schedules/2027-01'), {})
+      await setDoc(at('versions/2027-01_001'), {})
       await setDoc(at('periods/2027-01'), { deadline: new Date(Date.now() - DAY), offTarget: 10 })
       await setDoc(at('periods/2027-02'), { deadline: new Date(Date.now() + DAY), offTarget: 10 })
       await setDoc(at(`invites/${CODE}`), { facilityName: f, expiresAt: new Date(Date.now() + DAY) })
@@ -57,7 +58,7 @@ const as = (uid: string, verified = true): ReturnType<RulesTestContext['firestor
 const anonymous = () => env.unauthenticatedContext().firestore()
 const read = (uid: string, path: string) => getDoc(doc(as(uid), path))
 const list = (uid: string, path: string) => getDocs(collection(as(uid), path))
-const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts', 'requests', 'members', 'joinRequests', 'invites']
+const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts', 'versions', 'requests', 'members', 'joinRequests', 'invites']
 
 /** 互いに影響しない確認を同時に行う */
 const each = <T>(items: T[], f: (item: T) => Promise<unknown>) => Promise.all(items.map(f))
@@ -93,7 +94,7 @@ describe('病院間の分離', () => {
 describe('スタッフの権限', () => {
   it('公開された情報だけを読める', async () => {
     await each(['staff', 'settings', 'periods', 'schedules'], (c) => assertSucceeds(list('staff1A', `facilities/A/${c}`)))
-    await each(['skills', 'affinities', 'drafts', 'requests', 'members', 'joinRequests', 'invites'], async (c) => {
+    await each(['skills', 'affinities', 'drafts', 'versions', 'requests', 'members', 'joinRequests', 'invites'], async (c) => {
       await assertFails(list('staff1A', `facilities/A/${c}`))
     })
     await each(['skills/s1', 'affinities/x', 'drafts/2027-02', 'members/staff2A'], async (p) => {
@@ -152,6 +153,17 @@ describe('シフト作成者と管理者の権限', () => {
     })
     await each(['members', 'joinRequests', 'invites'], (c) => assertFails(list('schedulerA', `facilities/A/${c}`)))
     await assertFails(updateDoc(doc(as('schedulerA'), 'facilities/A/members/staff1A'), { role: 'admin' }))
+  })
+  it('公開した版は、作成者にも書き換えや削除ができない', async () => {
+    const version = (uid: string, id: string) => doc(as(uid), `facilities/A/versions/${id}`)
+    await assertSucceeds(list('schedulerA', 'facilities/A/versions'))
+    await assertSucceeds(setDoc(version('schedulerA', '2027-01_002'), { month: '2027-01' }))
+    await assertFails(setDoc(version('schedulerA', '2027-01_002'), { month: '2027-02' }))
+    await assertFails(deleteDoc(version('schedulerA', '2027-01_001')))
+    await assertFails(setDoc(version('staff1A', '2027-01_003'), {}))
+    // データの読み込みで置き換えるため、管理者にだけ認める
+    await assertSucceeds(setDoc(version('adminA', '2027-01_002'), { month: '2027-02' }))
+    await assertSucceeds(deleteDoc(version('adminA', '2027-01_001')))
   })
   it('管理者は他人の権限を変えられるが、自分の権限の変更や削除はできない', async () => {
     const m = (uid: string) => doc(as('adminA'), `facilities/A/members/${uid}`)

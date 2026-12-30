@@ -128,13 +128,16 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'get_schedule', title: '公開シフトを見る', audience: 'all', readOnly: true,
     input: { month, whose: z.enum(['me', 'all']).default('all').describe('me: 自分の予定だけ、all: 全員') },
-    description: '公開されたシフトを見る。作成中の下書きは含まない。',
+    description: '公開されたシフトと、公開後に変わった予定を見る。作成中の下書きは含まない。',
     async run({ store, staffId }, { month: m, whose }) {
       const s = await store.get('schedules', m)
       if (!s) return `${monthLabel(m)}のシフトは、まだ公開されていません`
       const staff = whose === 'me' ? s.staff.filter((x) => x.id === staffId) : s.staff
       if (staff.length === 0) return `${monthLabel(m)}のシフトに、あなたの予定はありません`
-      return `${monthLabel(m)}の公開シフト\n${table(m, staff, s.sections, s.rows)}`
+      const changes = (s.changes ?? []).flatMap((l) => staff.filter((x) => l.staff[x.id]).map((x) =>
+        `- 第${l.version}版（${dateLabel(l.at)}） ${x.name}: ${l.staff[x.id]!.map((d) => `${d.day}日 ${d.before}→${d.after}`).join('、')}`))
+      return [`${monthLabel(m)}の公開シフト${s.version ? `（第${s.version}版）` : ''}`, table(m, staff, s.sections, s.rows),
+        ...(changes.length ? ['公開後の変更:', ...changes.slice(0, MAX_ISSUES)] : [])].join('\n')
     },
   }),
   tool({

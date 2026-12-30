@@ -166,6 +166,11 @@ service cloud.firestore {
       match /drafts/{month} {
         allow read, write: if isPlanner(fid);
       }
+      // 公開した版の控え。あとから変えられない。管理者の変更と削除は、データの置き換えのためにだけ使う
+      match /versions/{id} {
+        allow read, create: if isPlanner(fid);
+        allow update, delete: if isAdmin(fid);
+      }
 
       // 休暇と、当直・オンコール免除の希望。IDは「2027-01_スタッフID」
       match /requests/{id} {
