@@ -17,7 +17,7 @@ const CODE = 'abcdefghij0123456789'
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+    projectId: 'demo-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 18180 },
   })
 })
 afterAll(() => env.cleanup())

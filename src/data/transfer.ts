@@ -43,7 +43,7 @@ const DOCS: Record<CollectionName, { key: (k: string) => boolean; check: Check }
   affinities: { key: isId, check: object({ a: id, b: id, strength: oneOf('avoid', 'strong') }) },
   settings: { key: (k) => k === 'main', check: object({
     sections: list(object({
-      id, name: text, demand: kinds(object({ need: int(0, 99), leaders: int(0, 99) })), absorbsSurplus: or(undefined, bool),
+      id, name: text, demand: kinds(object({ need: int(0, 99) })), absorbsSurplus: or(undefined, bool),
       onCall: or(undefined, object({ need: kinds(int(0, 99)), skipLevel: oneOf(2, 3, null) })),
     }), 100),
     night: object({ need: int(0, 99), includesDay: bool, minGap: int(1, 31),

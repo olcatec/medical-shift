@@ -1,4 +1,4 @@
-/** 0: 未経験 / 1: 研修中 / 2: 独り立ち / 3: リーダー・指導可 */
+/** 0: 担当なし / 1: 見習い / 2: 1人で業務ができる（当直にいればオンコールが不要） / 3: 責任者 */
 export type Level = 0 | 1 | 2 | 3
 export type DayKind = 'weekday' | 'saturday' | 'sunday' | 'holiday'
 
@@ -8,10 +8,8 @@ export interface Day {
 }
 
 export interface Demand {
-  /** 独り立ち（レベル2以上）の必要人数。研修中は数えない */
+  /** 1人で業務ができる人（レベル2以上）の必要人数。見習いは数えない。1名以上なら、うち1人は必ず責任者にする */
   need: number
-  /** need のうちレベル3が必要な人数 */
-  leaders: number
 }
 
 export interface OnCall {

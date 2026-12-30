@@ -13,7 +13,7 @@ describe('Firestore版の保存処理', () => {
     apps.push(app)
     const db = getFirestore(app)
     // owner はエミュレータ専用で、権限ルールを通さない。ルールは rules.test.ts で確かめる
-    connectFirestoreEmulator(db, '127.0.0.1', 8080, { mockUserToken: 'owner' })
+    connectFirestoreEmulator(db, '127.0.0.1', 18180, { mockUserToken: 'owner' })
     return openFirestoreStore(db, crypto.randomUUID())
   })
 })

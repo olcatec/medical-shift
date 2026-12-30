@@ -16,6 +16,9 @@ export interface Settings {
   setupStep: StepId | null
 }
 
+/** 習熟度の表示名。番号は Level */
+export const LEVEL_LABEL = ['担当なし', '1 見習い', '2 単独可', '3 責任者'] as const
+
 export const KINDS: DayKind[] = ['weekday', 'saturday', 'sunday', 'holiday']
 export const KIND_LABEL: Record<DayKind, string> = { weekday: '平日', saturday: '土曜', sunday: '日曜', holiday: '祝日' }
 
@@ -26,25 +29,25 @@ export const CATALOG = [
   { id: 'endoscopy', name: '内視鏡' }, { id: 'device', name: '不整脈デバイス' },
 ]
 
-type Preset = { label: string; night: number; sections: Record<string, Partial<Record<DayKind, [number, number]>>> }
-/** 数字は [必要人数, うちリーダー]。あくまで出発点で、続く質問で直してもらう */
+type Preset = { label: string; night: number; sections: Record<string, Partial<Record<DayKind, number>>> }
+/** 数字は必要人数。あくまで出発点で、続く質問で直してもらう */
 export const PRESETS: Record<string, Preset> = {
   general: { label: '総合病院', night: 1, sections: {
-    dialysis: { weekday: [4, 1], saturday: [4, 1], holiday: [4, 1] }, or: { weekday: [3, 1] }, cpb: { weekday: [2, 1] },
-    cath: { weekday: [2, 1] }, icu: { weekday: [1, 0], saturday: [1, 0], sunday: [1, 0], holiday: [1, 0] }, me: { weekday: [1, 0] },
+    dialysis: { weekday: 4, saturday: 4, holiday: 4 }, or: { weekday: 3 }, cpb: { weekday: 2 },
+    cath: { weekday: 2 }, icu: { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }, me: { weekday: 1 },
   } },
   clinic: { label: '透析クリニック', night: 0, sections: {
-    dialysis: { weekday: [4, 1], saturday: [4, 1], holiday: [4, 1] }, me: { weekday: [1, 0] },
+    dialysis: { weekday: 4, saturday: 4, holiday: 4 }, me: { weekday: 1 },
   } },
   cardiac: { label: '循環器・心臓血管系', night: 1, sections: {
-    cpb: { weekday: [2, 1] }, cath: { weekday: [3, 1] }, device: { weekday: [1, 0] },
-    icu: { weekday: [1, 0], saturday: [1, 0], sunday: [1, 0], holiday: [1, 0] }, me: { weekday: [1, 0] },
+    cpb: { weekday: 2 }, cath: { weekday: 3 }, device: { weekday: 1 },
+    icu: { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }, me: { weekday: 1 },
   } },
   other: { label: 'その他（部門を自分で選ぶ）', night: 0, sections: {} },
 }
 
-export function newSection(id: string, name: string, demand: Partial<Record<DayKind, [number, number]>> = {}): Section {
-  const of = (k: DayKind): Demand => ({ need: demand[k]?.[0] ?? 0, leaders: demand[k]?.[1] ?? 0 })
+export function newSection(id: string, name: string, demand: Partial<Record<DayKind, number>> = {}): Section {
+  const of = (k: DayKind): Demand => ({ need: demand[k] ?? 0 })
   return {
     id, name, absorbsSurplus: id === 'me',
     demand: { weekday: of('weekday'), saturday: of('saturday'), sunday: of('sunday'), holiday: of('holiday') },
@@ -90,13 +93,10 @@ export function stepAfter(s: Settings, step: StepId): StepId | null {
 export function demandSummary(s: Settings, kind: DayKind): string {
   const open = s.sections.filter((k) => k.demand[kind].need > 0)
   if (open.length === 0) return '動く部門はない'
-  return open.map((k) => {
-    const { need, leaders } = k.demand[kind]
-    return `${k.name} ${need}名${leaders ? `（リーダー${leaders}）` : ''}`
-  }).join('、')
+  return open.map((k) => `${k.name} ${k.demand[kind].need}名`).join('、')
 }
 
-export const SKIP_LABEL = { always: '常に置く', 2: '当直者に独り立ち以上がいれば置かない', 3: '当直者にリーダーがいれば置かない' }
+export const SKIP_LABEL = { always: '常に置く', 2: '当直者に単独可か責任者がいれば置かない', 3: '当直者に責任者がいれば置かない' }
 export const hasOnCall = (s: Settings) => s.sections.some((k) => k.onCall && KINDS.some((d) => k.onCall!.need[d] > 0))
 
 export function answerOf(s: Settings, step: StepId, staffCount: number): string {

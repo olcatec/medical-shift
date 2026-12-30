@@ -17,8 +17,8 @@ function source(over: Partial<Source> = {}): Source {
   const settings = applyPreset(defaultSettings(), 'general')
   return {
     month: '2027-02', staff, settings, affinities: [], period: null, requests: [], previous: null, rows: {}, locks: {},
-    skills: staff.map((s, i) => ({ id: s.id, canNight: true, canOnCall: true, keepSection: false,
-      levels: Object.fromEntries(settings.sections.map((k) => [k.id, i < 6 ? 3 : 2])) })),
+    skills: staff.map((s) => ({ id: s.id, canNight: true, canOnCall: true, keepSection: false,
+      levels: Object.fromEntries(settings.sections.map((k) => [k.id, 3])) })),
     ...over,
   }
 }

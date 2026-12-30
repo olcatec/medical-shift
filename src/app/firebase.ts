@@ -26,8 +26,8 @@ export async function connectFirebase(): Promise<{ auth: Auth; db: Firestore }> 
   if (useEmulator) {
     const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com' })
     const auth = getAuth(app), db = getFirestore(app)
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
-    connectFirestoreEmulator(db, '127.0.0.1', 8080)
+    connectAuthEmulator(auth, 'http://127.0.0.1:19199', { disableWarnings: true })
+    connectFirestoreEmulator(db, '127.0.0.1', 18180)
     return { auth, db }
   }
   const res = await fetch('/__/firebase/init.json')

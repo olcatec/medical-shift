@@ -2,5 +2,5 @@
 import { registerFacility } from './lib/bootstrap.ts'
 
 const email = process.argv[2] ?? 'owner@example.com'
-await registerFacility({ projectId: 'demo-medical-shift', token: 'owner', host: 'http://127.0.0.1:8080' }, '開発用病院', email)
+await registerFacility({ projectId: 'demo-medical-shift', token: 'owner', host: 'http://127.0.0.1:18180' }, '開発用病院', email)
 console.log(`${email} で新規登録し、エミュレータの画面に出る確認用リンクを開いてください`)

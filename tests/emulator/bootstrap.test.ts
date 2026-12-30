@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { inspect, isEmail, isProjectId, registerFacility } from '../../scripts/lib/bootstrap.ts'
 
-const HOST = 'http://127.0.0.1:8080'
+const HOST = 'http://127.0.0.1:18180'
 const target = (projectId: string) => ({ projectId, token: 'owner', host: HOST })
 const put = (projectId: string, path: string) => fetch(`${HOST}/v1/projects/${projectId}/databases/(default)/documents/${path}`, {
   method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: {} }) })

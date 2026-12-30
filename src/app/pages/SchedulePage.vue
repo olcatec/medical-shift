@@ -48,7 +48,7 @@ const rows = computed(() => (plan.value ? rowsOf(problem.value!, plan.value) : {
 const requestDays = computed(() => Object.fromEntries((requests.value ?? []).map((r) => [r.staffId, r.days])))
 
 // 警告
-const ORDER: Issue['code'][] = ['night-short', 'section-short', 'leader-short', 'night-skill-short', 'oncall-short', 'off-cut-over', 'affinity-strong', 'off-count']
+const ORDER: Issue['code'][] = ['night-short', 'section-short', 'night-skill-short', 'oncall-short', 'off-cut-over', 'affinity-strong', 'off-count']
 const rank = (i: Issue) => (i.severity === 'error' ? -1 : ORDER.includes(i.code) ? ORDER.indexOf(i.code) : ORDER.length)
 const issues = computed(() => groupIssues(plan.value ? check(problem.value!, plan.value) : [])
   .sort((a, b) => rank(a) - rank(b) || (a.day ?? -1) - (b.day ?? -1)))
@@ -82,7 +82,9 @@ async function createDraft() {
   if (result.status === 'infeasible') throw new Error('必ず守る条件どうしが矛盾しているため、作成できません。固定した予定と「休み必須」を見直してください')
   if (!result.plan) throw new Error('時間内に案を作れませんでした。固定した予定を減らして、もう一度お試しください')
   await saveDraft(rowsOf(p, result.plan), locks)
-  notice.value = result.status === 'optimal' ? '作成しました' : '時間内に見つかった最も良い案です。もう一度作成すると改善することがあります'
+  const broken = check(p, result.plan).filter((i) => i.severity === 'error').length
+  notice.value = broken ? `作成しましたが、必ず守る条件を満たせない点が${broken}件あります。下の「確認が必要な点」を見てください`
+    : result.status === 'optimal' ? '作成しました' : '時間内に見つかった最も良い案です。もう一度作成すると改善することがあります'
 }
 
 // 手直し
