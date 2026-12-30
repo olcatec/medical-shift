@@ -37,5 +37,5 @@
 ## 再現方法
 ```sh
 node scripts/bench.ts standard 1          # standard / separate / short と乱数の種
-npm run build && node scripts/verify-app.ts
+npm run test:electron                      # 画面からの実行
 ```

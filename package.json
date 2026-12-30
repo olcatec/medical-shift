@@ -9,12 +9,17 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --project unit",
+    "test:emulator": "npm run build:e2e && firebase emulators:exec --only firestore,auth --project demo-medical-shift \"node scripts/emulator-tests.ts\"",
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-medical-shift",
+    "build:e2e": "vite build --mode e2e --outDir dist-e2e",
+    "test:electron": "npm run build && node tests/e2e/electron.ts",
+    "electron": "npm run build && electron electron/main.js",
+    "seed": "node scripts/seed-dev.ts"
   },
   "dependencies": {
     "firebase": "^13.5.1",
     "highs": "^1.16.1",
-    "pinia": "^4.1.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.7"
   },
@@ -24,7 +29,7 @@
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "electron": "^45.8.3",
-    "firebase-tools": "^16.0.1",
+    "firebase-tools": "^15.40.0",
     "playwright": "^1.66.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",

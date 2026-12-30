@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { signOut } from 'firebase/auth'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import FacilityPicker from './pages/FacilityPicker.vue'
+import LoginPage from './pages/LoginPage.vue'
+import { isAdmin, isPlanner, leaveFacility, session, useCloud } from './session.ts'
+
+const route = useRoute()
+const allowed = computed(() =>
+  route.meta.needs === 'admin' ? isAdmin.value : route.meta.needs === 'planner' ? isPlanner.value : true)
+</script>
+
+<template>
+  <div class="min-h-screen bg-slate-50 text-slate-900">
+    <header class="flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-4 py-3">
+      <RouterLink to="/" class="font-bold text-teal-800">シフト作成</RouterLink>
+      <template v-if="session.current && !session.current.facility.suspended">
+        <span v-if="session.current.facility.name">{{ session.current.facility.name }}</span>
+        <nav class="flex gap-4 text-sm">
+          <RouterLink v-if="isPlanner" to="/staff" active-class="font-bold">スタッフ</RouterLink>
+          <RouterLink v-if="isAdmin" to="/members" active-class="font-bold">メンバーと招待</RouterLink>
+        </nav>
+      </template>
+      <div v-if="session.user" class="ml-auto flex items-center gap-2 text-sm">
+        <button v-if="session.current && (session.memberships?.length ?? 0) > 1" class="btn" @click="leaveFacility">病院を切り替え</button>
+        <span class="hidden sm:inline">{{ session.user.displayName || session.user.email }}</span>
+        <button class="btn" @click="signOut(useCloud().auth)">ログアウト</button>
+      </div>
+    </header>
+    <main class="mx-auto max-w-5xl p-4">
+      <RouterView v-if="route.meta.public" />
+      <p v-else-if="session.phase === 'loading'" class="note">読み込み中…</p>
+      <p v-else-if="session.phase === 'failed'" class="error" role="alert">開けませんでした: {{ session.error }}</p>
+      <LoginPage v-else-if="session.phase === 'signed-out'" />
+      <RouterView v-else-if="route.meta.outside" />
+      <FacilityPicker v-else-if="!session.current" />
+      <p v-else-if="session.current.facility.suspended">この病院の利用は停止されています。運営者にお問い合わせください。</p>
+      <p v-else-if="!allowed">このページを開く権限がありません。</p>
+      <RouterView v-else :key="session.current.facilityId ?? 'local'" />
+    </main>
+  </div>
+</template>

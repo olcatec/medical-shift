@@ -2,20 +2,40 @@
 
 シフトで働く医療従事者向けのシフト作成ツール。最初の対象は臨床工学技士です。
 
-> 開発初期です。現在は自動作成の技術検証まで完了しており、実務にはまだ使えません。
+> 開発初期です。ログイン・権限・スタッフ登録と、自動作成のデモまで動きます。実務にはまだ使えません。
 
 - [開発プラン](docs/plan.md)
 - [自動作成の検証結果](docs/spike-solver.md)
 
 ## 開発
-Node.js 24 が必要です。
+Node.js 24 と Java 21 以上が必要です。Firebaseのアカウントは不要です。
 
 ```sh
 npm install
-npm run dev        # 検証画面
-npm test
-npm run typecheck
+npm run emulators          # 1つ目の端末: 手元で動くFirebase
+npm run seed               # 2つ目の端末: 開発用の病院を用意
+npm run dev                # http://localhost:5173
+npm run electron           # Electron版
 ```
+
+`/demo` では、ログインせずに架空データで自動作成を試せます。
+
+### テスト
+```sh
+npm run typecheck
+npm test                   # 自動作成・検算・PC版の保存
+npm run test:emulator      # 権限ルール・Firestore版の保存・画面の通し操作（EdgeかChromeを使用）
+npm run test:electron      # Electron版
+```
+
+### 構成
+| 場所 | 内容 |
+|---|---|
+| `src/domain` | データの型、シフト案の検算、矛盾の検出 |
+| `src/solver` | 自動作成 |
+| `src/data` | 保存処理。`store.ts` を Firestore版とPC版が実装する |
+| `src/app` | 画面 |
+| `firestore.rules` | 病院間の分離と権限 |
 
 ## ライセンス
 [AGPL-3.0](LICENSE)
