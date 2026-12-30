@@ -1,16 +1,18 @@
 import type { ModelData } from 'highs'
+import { weeksOf } from '../domain/calendar.ts'
 import type { Cell, Plan, Problem } from '../domain/types.ts'
 
 /**
  * 違反1件あたりの重み。優先順位は
- * 公休数 ＞ 必要人数・習熟度 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
+ * 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
  */
 export const WEIGHTS = {
   nightShort: 3000,
-  offUnder: 1500,
   sectionShort: 1000,
   nightSkillShort: 800,
   leaderShort: 600,
+  /** 公休が1日・2日・3日以上足りない場合。後ほど重くして、特定の人への偏りを防ぐ */
+  offUnder: [300, 400, 500],
   affinityStrong: 150,
   offOver: 40,
   nightFairness: 30,
@@ -21,6 +23,7 @@ export const WEIGHTS = {
   affinityAvoid: 3,
   training: 3,
   surplus: 1,
+  sectionSwitch: 4,
 } as const
 
 /** 研修中のスタッフに、部門ごとに確保したい月あたりの研修日数 */
@@ -29,11 +32,13 @@ const TRAINING_DAYS = 3
 type Term = [col: number, coef: number]
 
 export interface Built {
-  data: ModelData & { integrality: Int32Array; colLower: number[]; colUpper: number[] }
+  data: ModelData & { colCost: number[]; integrality: Int32Array; colLower: number[]; colUpper: number[] }
   /** 部門の割り振りを表す列。段階を分けて解くときに使う */
   workCols: number[]
   /** 当直と休みを表す列 */
   shiftCols: number[]
+  /** 部門の継続に関する費用の列。当直と休みを決める段階では考慮しない */
+  switchCols: number[]
   decode(x: ArrayLike<number>): Plan
 }
 
@@ -62,6 +67,7 @@ export function buildModel(p: Problem): Built {
   const work: Map<string, number>[][] = []
   const night: (number | null)[][] = []
   const off: number[][] = []
+  const switchCols: number[] = []
 
   p.staff.forEach((s, i) => {
     work.push(p.days.map(() => new Map(
@@ -112,7 +118,8 @@ export function buildModel(p: Problem): Built {
 
     // 公休数
     row([...off[i]!.map((j): Term => [j, 1]),
-      [slack(WEIGHTS.offUnder), 1], [slack(WEIGHTS.offOver), -1]], p.offTarget, p.offTarget)
+      ...WEIGHTS.offUnder.map((w, n): Term => [slack(w, n < WEIGHTS.offUnder.length - 1 ? 1 : Infinity), 1]),
+      [slack(WEIGHTS.offOver), -1]], p.offTarget, p.offTarget)
 
     // 土日祝の出勤の偏り
     const slots = p.days.reduce((sum, day) => day.kind === 'weekday' ? sum
@@ -125,6 +132,18 @@ export function buildModel(p: Problem): Built {
         if (night[i]![d] !== null) terms.push([night[i]![d]!, 1])
       })
       row([...terms, [slack(WEIGHTS.weekendFairness), -1]], -Infinity, Math.ceil(slots / p.staff.length))
+    }
+
+    // 同じ週に担当する部門の数を抑える
+    if (s.keepSection) {
+      for (const week of weeksOf(p.days)) {
+        for (const k of p.sections) {
+          if (!((s.skills[k.id] ?? 0) > 0)) continue
+          const used = slack(WEIGHTS.sectionSwitch, 1)
+          switchCols.push(used)
+          for (const d of week) row([[work[i]![d]!.get(k.id)!, 1], [used, -1]], -Infinity, 0)
+        }
+      }
     }
 
     // 研修機会
@@ -186,6 +205,7 @@ export function buildModel(p: Problem): Built {
     },
     workCols: work.flatMap((r) => r.flatMap((m) => [...m.values()])),
     shiftCols: [...night.flat().filter((j) => j !== null), ...off.flat()],
+    switchCols,
     decode: (x) => p.staff.map((s, i) => p.days.map((_, d): Cell => {
       const on = (j: number | null | undefined) => j != null && x[j]! > 0.5
       return {

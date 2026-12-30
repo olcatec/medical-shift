@@ -28,13 +28,15 @@ export interface SolveOptions {
 const TOLERANCE = 20
 
 /**
- * 3段階で解く。
+ * 段階に分けて解く。
  * 1. shifts: 部門の割り振りを小数のまま許し、当直と休みを決める
  * 2. sections: 当直と休みを固定し、部門を割り振る
- * 3. polish: 1 の理論値との差が大きい場合だけ、2 の案を出発点に全体を解き直す
+ * 3. polish: 1 の理論値との差が大きい場合だけ、2 の案を出発点に全体を解き直し、2 をやり直す
+ *
+ * 「同じ部門を続ける」は 2 だけで考慮する。小数を許す 1 では評価できず、理論値との比較も崩れるため。
  */
 export function solve(highs: Highs, p: Problem, o: SolveOptions = {}): SolveResult {
-  const { data, workCols, shiftCols, decode } = buildModel(p)
+  const { data, workCols, shiftCols, switchCols, decode } = buildModel(p)
   const { modelStatus, callbackType, solutionStatus } = highs.constants
   const limit = o.timeLimit ?? 60
   const t0 = performance.now()
@@ -77,24 +79,34 @@ export function solve(highs: Highs, p: Problem, o: SolveOptions = {}): SolveResu
     size: { cols: data.numCols, rows: data.numRows },
   })
 
+  const colCost = [...data.colCost]
+  for (const j of switchCols) colCost[j] = 0
+  const base = { ...data, colCost }
+  const baseObjective = (x: Float64Array) => colCost.reduce((sum, c, j) => (c === 0 ? sum : sum + c * x[j]!), 0)
+
+  /** 当直と休みを固定して部門を割り振る */
+  const assignSections = (x: Float64Array, seconds: number) => {
+    const colLower = [...data.colLower], colUpper = [...data.colUpper]
+    for (const j of shiftCols) colLower[j] = colUpper[j] = Math.round(x[j]!)
+    const r = run('sections', { ...data, colLower, colUpper }, seconds)
+    return r.infeasible || !r.x ? null : { x: r.x, objective: baseObjective(r.x) }
+  }
+
   const relaxed = Int32Array.from(data.integrality)
   for (const j of workCols) relaxed[j] = 0
-  const shifts = run('shifts', { ...data, integrality: relaxed }, limit * 0.6)
+  const shifts = run('shifts', { ...base, integrality: relaxed }, limit * 0.6)
   if (shifts.infeasible) return done('infeasible', null, NaN, NaN)
 
-  let best: { x: Float64Array | null; objective: number } = { x: null, objective: Infinity }
-  if (shifts.x) {
-    const colLower = [...data.colLower], colUpper = [...data.colUpper]
-    for (const j of shiftCols) colLower[j] = colUpper[j] = Math.round(shifts.x[j]!)
-    const sections = run('sections', { ...data, colLower, colUpper }, limit * 0.2)
-    if (!sections.infeasible && sections.x) best = { x: sections.x, objective: sections.objective }
-  }
+  let best = shifts.x && assignSections(shifts.x, limit * 0.1)
   let bound = shifts.bound
-  if (best.objective - bound > TOLERANCE && limit - elapsed() > 1) {
-    const polish = run('polish', data, limit - elapsed(), best.x ?? undefined)
+  if ((best?.objective ?? Infinity) - bound > TOLERANCE && limit - elapsed() > 1) {
+    const polish = run('polish', base, (limit - elapsed()) * 0.8, best?.x)
     if (polish.infeasible) return done('infeasible', null, NaN, NaN)
-    if (polish.x && polish.objective < best.objective) best = { x: polish.x, objective: polish.objective }
     bound = Math.max(bound, polish.bound)
+    if (polish.x && polish.objective < (best?.objective ?? Infinity) - 1e-6) {
+      best = assignSections(polish.x, limit - elapsed()) ?? { x: polish.x, objective: polish.objective }
+    }
   }
+  if (!best) return done('time-limit', null, NaN, bound)
   return done(best.objective - bound <= TOLERANCE ? 'optimal' : 'time-limit', best.x, best.objective, bound)
 }

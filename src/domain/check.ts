@@ -1,3 +1,4 @@
+import { weeksOf } from './calendar.ts'
 import type { Cell, Plan, Problem } from './types.ts'
 
 export interface Issue {
@@ -8,6 +9,7 @@ export interface Issue {
     | 'night-ineligible' | 'trainee-alone' | 'lock' | 'cell'
     | 'section-short' | 'leader-short' | 'night-short' | 'night-skill-short'
     | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish'
+    | 'section-switch'
   day: number | null
   staffIds: string[]
   sectionId?: string
@@ -53,6 +55,12 @@ export function check(p: Problem, plan: Plan): Issue[] {
     })
     const offs = cells.filter(isOff).length
     if (offs !== p.offTarget) add('warn', 'off-count', null, [s.id], offs - p.offTarget)
+    if (s.keepSection) {
+      for (const week of weeksOf(p.days)) {
+        const used = new Set(week.map((d) => cells[d]!.sectionId).filter((id) => id !== null))
+        if (used.size > 1) add('warn', 'section-switch', week[0]!, [s.id], used.size - 1)
+      }
+    }
   })
 
   p.days.forEach((day, d) => {

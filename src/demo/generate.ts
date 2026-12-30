@@ -61,7 +61,7 @@ export function demoProblem(o: DemoOptions = {}): Problem {
     }
     const skills = Object.fromEntries(sections.map((k) => [k.id, level(k.id)]))
     if (i < 23 && Math.max(...Object.values(skills)) < 2) skills.dialysis = 2
-    return { id: `s${i + 1}`, name: `スタッフ${String(i + 1).padStart(2, '0')}`, skills, canNight: i < 26 }
+    return { id: `s${i + 1}`, name: `スタッフ${String(i + 1).padStart(2, '0')}`, skills, canNight: i < 26, keepSection: i % 3 === 0 }
   })
 
   const requests: Request[] = []

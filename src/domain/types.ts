@@ -27,6 +27,8 @@ export interface Staff {
   name: string
   skills: Record<string, Level>
   canNight: boolean
+  /** true: 同じ週はできるだけ同じ部門を続ける */
+  keepSection?: boolean
 }
 
 export interface NightRule {
@@ -82,7 +84,7 @@ export interface Problem {
   night: NightRule
   /** 連勤の上限。明けも勤務に数える */
   maxConsecutive: number
-  /** 1人あたりの公休数 */
+  /** 1人あたりの公休数。人手不足のときは必要人数を優先し、これより減ることがある */
   offTarget: number
   requests: Request[]
   affinities: Affinity[]

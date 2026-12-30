@@ -58,6 +58,30 @@ describe('自動作成', () => {
     expect(codes(p, plan!)).not.toContain('night-short')
   })
 
+  it('人手不足のときは公休を減らして必要人数を満たし、減らす日数を偏らせない', () => {
+    const p = small({ offTarget: 4 })
+    p.night.need = 0
+    const { plan } = run(p) // 必要な延べ14人日に対して、公休を守ると延べ18人日 → 不足なし
+    expect(codes(p, plan!)).not.toContain('off-count')
+
+    p.sections[0]!.demand.weekday = { need: 4, leaders: 0 } // 延べ28人日 → 合計10日の公休を減らす
+    const tight = run(p).plan!
+    expect(errors(p, tight)).toEqual([])
+    expect(codes(p, tight)).not.toContain('section-short')
+    const offs = tight.map((r) => r.filter(isOff).length)
+    expect(Math.max(...offs) - Math.min(...offs)).toBeLessThanOrEqual(1)
+  })
+
+  it('部門の継続を設定した人は、同じ週に同じ部門を担当する', () => {
+    const p = small({ offTarget: 2 })
+    p.night.need = 0
+    p.sections.push({ ...structuredClone(p.sections[0]!), id: 'b', name: 'B' })
+    for (const s of p.staff) { s.skills.b = 2; s.keepSection = true }
+    const { plan } = run(p)
+    expect(codes(p, plan!)).not.toContain('section-short')
+    expect(codes(p, plan!)).not.toContain('section-switch')
+  })
+
   it('固定したセルと前月からの引き継ぎを守る', () => {
     const p = small({
       locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: true }],
