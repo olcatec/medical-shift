@@ -1,10 +1,11 @@
 import type { ModelData } from 'highs'
 import { weeksOf } from '../domain/calendar.ts'
+import { wantsOff } from '../domain/requests.ts'
 import type { Cell, Plan, Problem } from '../domain/types.ts'
 
 /**
  * 違反1件あたりの重み。優先順位は
- * 上限を超える公休の削減 ＞ 当直の人数 ＞ 責任者 ＞ 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
+ * 上限を超える公休の削減 ＞ 当直の人数 ＞ 責任者 ＞ 必要人数・習熟度 ＞ 当直とオンコールの免除希望 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
  */
 export const WEIGHTS = {
   /** 上限を超えて公休を減らす場合 */
@@ -15,6 +16,8 @@ export const WEIGHTS = {
   sectionShort: 1000,
   onCallShort: 900,
   nightSkillShort: 800,
+  /** 免除を希望した日の当直とオンコール。ほかに入れる人がいない日だけ許す */
+  noNight: 700,
   /** 公休を減らす1日目の重み。2日目以降は offUnderStep ずつ重くして、特定の人への偏りを防ぐ */
   offUnder: 300,
   offUnderStep: 80,
@@ -241,8 +244,17 @@ export function buildModel(p: Problem): Built {
   }
 
   for (const r of p.requests) {
-    const j = off[index.get(r.staffId)!]![r.day]!
-    const calls = [...onCall[index.get(r.staffId)!]![r.day]!.values()]
+    const i = index.get(r.staffId)!
+    const j = off[i]![r.day]!
+    const calls = [...onCall[i]![r.day]!.values()]
+    if (r.type === 'noNight') {
+      for (const c of [night[i]![r.day]!, ...calls]) if (c !== null) cost[c]! += WEIGHTS.noNight
+      continue
+    }
+    // 休み希望の前日の夜は、希望がかなうかどうかによらず空けておく
+    if (wantsOff(r.type) && r.day > 0) {
+      for (const c of [night[i]![r.day - 1]!, ...onCall[i]![r.day - 1]!.values()]) if (c !== null) fix(c, 0)
+    }
     if (r.type === 'off') {
       fix(j, 1)
       for (const c of calls) fix(c, 0)

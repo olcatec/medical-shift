@@ -51,8 +51,8 @@ export interface NightRule {
 export interface Request {
   staffId: string
   day: number
-  /** off: 必須の休み / offWish: できれば休み / workWish: 勤務希望 */
-  type: 'off' | 'offWish' | 'workWish'
+  /** off: 必須の休み / offWish: できれば休み / workWish: 勤務希望 / noNight: 当直とオンコールの免除（日勤はできる） */
+  type: 'off' | 'offWish' | 'workWish' | 'noNight'
 }
 
 export interface Affinity {

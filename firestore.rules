@@ -161,7 +161,7 @@ service cloud.firestore {
         allow read, write: if isPlanner(fid);
       }
 
-      // 休暇希望。IDは「2027-01_スタッフID」
+      // 休暇と、当直・オンコール免除の希望。IDは「2027-01_スタッフID」
       match /requests/{id} {
         function isMine() {
           return isMember(fid) && id == id[0:7] + '_' + member(fid).staffId;
@@ -176,7 +176,7 @@ service cloud.firestore {
             && d.days is map
             && d.days.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16',
               '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31'])
-            && d.days.values().hasOnly(['off', 'offWish', 'workWish']);
+            && d.days.values().hasOnly(['off', 'offWish', 'workWish', 'noNight']);
         }
         allow get: if isPlanner(fid) || isMine();
         allow list: if isPlanner(fid);

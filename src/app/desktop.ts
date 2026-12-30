@@ -8,6 +8,8 @@ declare global {
   interface Window {
     /** Electron版だけに存在する。electron/preload.cjs が用意する */
     desktop?: Persistence & {
+      /** 閉じる前に行う処理。終わるまで（最大5秒）閉じない */
+      onClosing(f: () => Promise<unknown>): void
       savePdf(name: string): Promise<void>
       listBackups(): Promise<Backup[]>
       /** 読み込みで置き換える前の内容を残す */

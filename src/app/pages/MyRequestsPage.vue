@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth } from '../../domain/calendar.ts'
-import { countRequests, cycleRequest, REQUEST_LABEL, REQUEST_MARK } from '../../domain/requests.ts'
+import { countRequests, cycleRequest, REQUEST_LABEL, REQUEST_MARK, toggleNoNight } from '../../domain/requests.ts'
 import { session } from '../session.ts'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
@@ -37,13 +37,15 @@ onBeforeRouteUpdate(confirmLeave)
 const calendar = computed(() => daysOfMonth(month.value))
 const blanks = computed(() => (dayOfWeek(calendar.value[0]!.date) + 6) % 7)
 const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
-const COLOR = { off: 'bg-rose-100 border-rose-400', offWish: 'bg-amber-100 border-amber-400', workWish: 'bg-teal-100 border-teal-500' }
+const COLOR = { off: 'bg-rose-100 border-rose-400', offWish: 'bg-amber-100 border-amber-400', workWish: 'bg-teal-100 border-teal-500', noNight: 'bg-indigo-100 border-indigo-400' }
+const full = computed(() => calendar.value.every((_, i) => days.value[i + 1]))
+const exempt = computed(() => countRequests(days.value, 'noNight') > 0)
 const submit = () => run(() => store.commit([{ type: 'set', collection: 'requests', id: `${month.value}_${staffId}`,
   data: { month: month.value, staffId: staffId!, days: days.value } }]))
 </script>
 
 <template>
-  <h1 class="title">{{ monthLabel(month) }}の休暇希望</h1>
+  <h1 class="title">{{ monthLabel(month) }}の希望</h1>
   <p v-if="!staffId">あなたはシフトに入るスタッフとして登録されていません。管理者に確認してください。</p>
   <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
   <p v-else-if="!periods || saved === undefined" class="note">読み込み中…</p>
@@ -53,7 +55,7 @@ const submit = () => run(() => store.commit([{ type: 'set', collection: 'request
     </nav>
     <p v-if="editable" class="mb-1">締切: {{ period!.deadline!.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }) }}</p>
     <p v-else class="mb-1">{{ period?.deadline ? '締め切りました。変更は管理者に相談してください。' : 'まだ募集していません。' }}</p>
-    <p v-if="editable" class="note mb-3">日付をタップして選び、最後に提出してください。理由の入力は不要です。</p>
+    <p v-if="editable" class="note mb-3">日付をタップして選び、最後に提出してください。理由の入力は不要です。<br />休み希望（×と△）の前日には、当直もオンコールも入りません。「免」の日も、日勤には入ります。人が足りない日は、当直などをお願いすることがあります。</p>
 
     <div class="grid grid-cols-7 gap-1 text-center">
       <span v-for="w in ['月', '火', '水', '木', '金', '土', '日']" :key="w" class="text-sm text-slate-600">{{ w }}</span>
@@ -68,6 +70,7 @@ const submit = () => run(() => store.commit([{ type: 'set', collection: 'request
     <p class="mt-3 flex flex-wrap gap-x-4 text-sm">
       <span v-for="(l, k) in REQUEST_LABEL" :key="k">{{ REQUEST_MARK[k] }} {{ l }} {{ countRequests(days, k) }}日</span>
     </p>
+    <button v-if="editable && (!full || exempt)" type="button" class="btn mt-3" @click="days = toggleNoNight(days, calendar.length)">{{ full ? '「免」をすべて外す' : '空いている日をすべて「免」にする' }}</button>
     <p v-if="error" class="error mt-2" role="alert">{{ error }}</p>
     <div v-if="editable" class="mt-3 flex items-center gap-3">
       <button class="btn-primary" :disabled="busy || (!dirty && saved !== null)" @click="submit">{{ saved ? '変更を提出' : '提出' }}</button>

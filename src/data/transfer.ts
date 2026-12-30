@@ -52,7 +52,7 @@ const DOCS: Record<CollectionName, { key: (k: string) => boolean; check: Check }
   }) },
   periods: { key: isMonth, check: object({ deadline: or(null, date), offTarget: int(0, 31) }) },
   requests: { key: (k) => isMonth(k.slice(0, 7)) && k[7] === '_' && isId(k.slice(8)), check: object({
-    month: ok(isMonth as (v: unknown) => boolean), staffId: id, days: map(isDay, oneOf('off', 'offWish', 'workWish')) }) },
+    month: ok(isMonth as (v: unknown) => boolean), staffId: id, days: map(isDay, oneOf('off', 'offWish', 'workWish', 'noNight')) }) },
   drafts: { key: isMonth, check: object({ rows, locks: map(isId, list(int(0, 30), 31)), updatedAt: date }) },
   schedules: { key: isMonth, check: object({ rows, staff: list(named, 1000), sections: list(named, 100), updatedAt: date }) },
 }

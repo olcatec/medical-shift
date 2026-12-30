@@ -88,9 +88,14 @@ try {
   await page.getByRole('link', { name: '休暇希望' }).click()
   assert.equal(await page.getByLabel('希望の締切').count(), 0)
   await click('保存')
-  await click('技士 二郎 3日: なし')
-  await page.getByText('未入力 2名').waitFor()
   await page.getByRole('button', { name: '変更を保存' }).waitFor()
+  // 続けてタップした直後に閉じても、最後の変更まで保存される（6回目で「休み必須」に戻る）
+  await app.evaluate(({ ipcMain }) => { // 保存の遅いPCを再現する
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers
+    const save = handlers.get('data:save')!
+    handlers.set('data:save', async (...a) => { await new Promise((r) => setTimeout(r, 100)); return save(...a) })
+  })
+  await page.getByRole('button', { name: '技士 二郎 3日: なし' }).evaluate((b: HTMLElement) => { for (let i = 0; i < 6; i++) b.click() })
   await app.close()
 
   // 保存されたファイルの中身
