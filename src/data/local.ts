@@ -8,7 +8,7 @@ export interface Persistence {
   save(text: string): Promise<void>
 }
 
-type Data = Record<CollectionName, Record<string, object>>
+export type Data = Record<CollectionName, Record<string, object>>
 const FORMAT = 'medical-shift'
 const VERSION = 1
 

@@ -61,5 +61,6 @@ const TITLE = { login: 'ログイン', signup: '新規登録', reset: 'パスワ
         <button @click="change('reset')">パスワードを忘れた</button>
       </template>
     </div>
+    <p class="mt-4 border-t border-slate-200 pt-3 text-sm"><RouterLink to="/demo" class="text-teal-800 underline">ログインせずにデモを試す</RouterLink></p>
   </section>
 </template>

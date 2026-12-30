@@ -1,7 +1,9 @@
-import type { Affinity, Day, DayKind, Level, Problem, Request, Section, Staff } from '../domain/types.ts'
+import { daysOfMonth } from '../domain/calendar.ts'
+import type { Affinity, Level, Problem, Request, Section, Staff } from '../domain/types.ts'
 
 export interface DemoOptions {
   seed?: number
+  month?: string
   includesDay?: boolean
   /** 平日の透析の必要人数。大きくすると人手不足の月になる */
   dialysis?: number
@@ -21,21 +23,14 @@ function rng(seed: number) {
   }
 }
 
-const HOLIDAYS = new Set(['2027-01-01', '2027-01-11'])
-
-/** 30名・6部門・日勤＋当直2名の架空データ（2027年1月） */
+/** 30名・6部門・日勤＋当直2名の架空データ */
 export function demoProblem(o: DemoOptions = {}): Problem {
   const { seed = 1, includesDay = true, dialysis = includesDay ? 6 : 4 } = o
-  const { onCall = false } = o
+  const { onCall = false, month = '2027-01' } = o
   const rand = rng(seed)
   const pick = (n: number) => Math.floor(rand() * n)
 
-  const days: Day[] = Array.from({ length: 31 }, (_, i) => {
-    const date = `2027-01-${String(i + 1).padStart(2, '0')}`
-    const dow = new Date(`${date}T00:00:00Z`).getUTCDay()
-    const kind: DayKind = HOLIDAYS.has(date) ? 'holiday' : dow === 0 ? 'sunday' : dow === 6 ? 'saturday' : 'weekday'
-    return { date, kind }
-  })
+  const days = daysOfMonth(month)
   const section = (
     id: string, name: string, weekday: [number, number], saturday: [number, number],
     holiday: [number, number], sunday: [number, number], absorbsSurplus = false,

@@ -4,8 +4,19 @@
 
 > 開発中です。初期設定から、休暇希望の収集、シフトの自動作成、手直し、公開、印刷まで動きます。実際の施設での検証はまだ行っていません。
 
+- [自分のFirebaseに導入する](docs/self-hosting.md)
 - [開発プラン](docs/plan.md)
 - [自動作成の検証結果](docs/spike-solver.md)
+- [貢献ガイド](CONTRIBUTING.md) / [脆弱性の報告](SECURITY.md)
+
+## できること
+- チャット形式の質問に答える初期設定
+- スタッフがスマホから出す休暇希望の収集
+- 習熟度、相性、希望、連勤、当直、オンコールを考慮した自動作成
+- 表からの手直しと、違反や人員不足の表示
+- スタッフへの公開、CSV・印刷・PDF
+
+ログイン画面の「ログインせずにデモを試す」（`/demo`）で、架空の30名のデータを使って試せます。
 
 ## 開発
 Node.js 24 と Java 21 以上が必要です。Firebaseのアカウントは不要です。
@@ -17,8 +28,6 @@ npm run seed               # 2つ目の端末: 開発用の病院を用意
 npm run dev                # http://localhost:5173
 npm run electron           # Electron版
 ```
-
-`/demo` では、ログインせずに架空データで自動作成を試せます。
 
 ### テスト
 ```sh
@@ -36,6 +45,7 @@ npm run test:electron      # Electron版
 | `src/data` | 保存処理。`store.ts` を Firestore版とPC版が実装する |
 | `src/app` | 画面 |
 | `firestore.rules` | 病院間の分離と権限 |
+| `scripts/setup.ts` | 導入コマンド |
 
 ## ライセンス
 [AGPL-3.0](LICENSE)

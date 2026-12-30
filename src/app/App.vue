@@ -4,9 +4,11 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import FacilityPicker from './pages/FacilityPicker.vue'
 import LoginPage from './pages/LoginPage.vue'
-import { isAdmin, isPlanner, leaveFacility, session, useCloud } from './session.ts'
+import { isAdmin, isPlanner, leaveDemo, leaveFacility, session, useCloud } from './session.ts'
 
 const route = useRoute()
+const SOURCE_URL = 'https://github.com/olcatec/medical-shift'
+const sourceUrl = computed(() => (session.mode === 'cloud' && session.phase !== 'loading' && session.phase !== 'failed' && useCloud().config.sourceUrl) || SOURCE_URL)
 const allowed = computed(() =>
   route.meta.needs === 'admin' ? isAdmin.value : route.meta.needs === 'planner' ? isPlanner.value : true)
 </script>
@@ -28,7 +30,8 @@ const allowed = computed(() =>
           <RouterLink v-if="isAdmin" to="/members" active-class="font-bold">メンバーと招待</RouterLink>
         </nav>
       </template>
-      <div v-if="session.user" class="ml-auto flex items-center gap-2 text-sm">
+      <div v-if="session.demo" class="ml-auto flex items-center gap-2 text-sm"><span>デモ（入力した内容は保存されません）</span><button class="btn" @click="leaveDemo">デモを終える</button></div>
+      <div v-else-if="session.user" class="ml-auto flex items-center gap-2 text-sm">
         <button v-if="session.current && (session.memberships?.length ?? 0) > 1" class="btn" @click="leaveFacility">病院を切り替え</button>
         <span class="hidden sm:inline">{{ session.user.displayName || session.user.email }}</span>
         <button class="btn" @click="signOut(useCloud().auth)">ログアウト</button>
@@ -43,7 +46,8 @@ const allowed = computed(() =>
       <FacilityPicker v-else-if="!session.current" />
       <p v-else-if="session.current.facility.suspended">この病院の利用は停止されています。運営者にお問い合わせください。</p>
       <p v-else-if="!allowed">このページを開く権限がありません。</p>
-      <RouterView v-else :key="session.current.facilityId ?? 'local'" />
+      <RouterView v-else :key="session.current.facilityId ?? (session.demo ? 'demo' : 'local')" />
     </main>
+    <footer class="px-4 pb-4 text-center text-xs text-slate-500 print:hidden">medical-shift（AGPL-3.0）・<a :href="sourceUrl" target="_blank" rel="noreferrer" class="underline">ソースコード</a></footer>
   </div>
 </template>

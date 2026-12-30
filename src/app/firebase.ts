@@ -11,9 +11,11 @@ const useEmulator = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATOR ===
 export interface AppConfig {
   /** 指定すると、OIDCでのログインボタンを出す。providerId はFirebaseに登録した 'oidc.…' */
   oidc?: { providerId: string; label: string }
+  /** 改変して公開する場合に、改変後のソースコードの場所を書く（AGPL-3.0の条件） */
+  sourceUrl?: string
 }
 
-/** 環境ごとの設定。public/config.json を置き換えて使う。秘密の値は書かない */
+/** 環境ごとの設定。config.local.json を作ると、ビルド時に置き換わる。秘密の値は書かない */
 export async function loadConfig(): Promise<AppConfig> {
   const res = await fetch('/config.json')
   if (!res.ok) throw new Error('アプリの設定を読み込めません')

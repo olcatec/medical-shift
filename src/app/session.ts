@@ -1,6 +1,7 @@
 import { FirebaseError } from 'firebase/app'
 import { onAuthStateChanged, type Auth, type User } from 'firebase/auth'
 import { computed, markRaw, shallowReactive } from 'vue'
+import { addMonths, thisMonth } from '../domain/calendar.ts'
 import { openAccess, type Access, type Membership } from '../data/access.ts'
 import { openFirestoreStore } from '../data/firestore.ts'
 import { openLocalStore } from '../data/local.ts'
@@ -19,7 +20,9 @@ export interface Current {
 }
 
 export const session = shallowReactive({
-  mode: desktop ? ('local' as const) : ('cloud' as const),
+  /** local: ログインなしで、この端末だけで使う（PC版とデモ） */
+  mode: (desktop ? 'local' : 'cloud') as 'local' | 'cloud',
+  demo: false,
   phase: 'loading' as 'loading' | 'signed-out' | 'signed-in' | 'failed',
   error: '',
   user: null as User | null,
@@ -51,6 +54,7 @@ export async function startSession() {
     cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid) }
     let stop = () => {}
     onAuthStateChanged(auth, (user) => {
+      if (session.demo) return
       stop()
       stop = () => {}
       Object.assign(session, { user, memberships: null, current: null, phase: user ? 'signed-in' : 'signed-out' })
@@ -61,12 +65,26 @@ export async function startSession() {
   }
 }
 
+/** 架空のデータで全機能を試す。どこにも保存せず、ページを開き直すと終わる */
+export async function startDemo() {
+  session.demo = true
+  const { demoPersistence } = await import('../demo/data.ts')
+  const store = markRaw(await openLocalStore(demoPersistence(addMonths(thisMonth(), 1))))
+  Object.assign(session, {
+    mode: 'local', phase: 'signed-in', user: null, memberships: null,
+    current: { facilityId: null, facility: { name: 'デモ病院', suspended: false }, role: 'admin', staffId: null, store } satisfies Current,
+  })
+}
+export const leaveDemo = () => location.assign('/')
+
 function fail(e: unknown) {
+  if (session.demo) return
   session.error = e instanceof Error ? e.message : String(e)
   session.phase = 'failed'
 }
 
 function onMemberships(memberships: Membership[]) {
+  if (session.demo) return
   session.memberships = memberships
   const id = session.current?.facilityId ?? localStorage.getItem('facility')
   const next = memberships.find((m) => m.facilityId === id) ?? (memberships.length === 1 ? memberships[0] : undefined)
@@ -80,7 +98,7 @@ export async function selectFacility(m: Membership) {
     const same = session.current?.facilityId === m.facilityId ? session.current : null
     const facility = await access.getFacility(m.facilityId)
     // 待っている間にログアウトや所属の変更があれば、古い結果は使わない
-    if (!facility || !session.memberships?.includes(m)) return
+    if (session.demo || !facility || !session.memberships?.includes(m)) return
     localStorage.setItem('facility', m.facilityId)
     session.current = {
       facilityId: m.facilityId, facility, role: m.role, staffId: m.staffId,

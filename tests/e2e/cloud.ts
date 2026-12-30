@@ -4,10 +4,10 @@ import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
 import { readFile } from 'node:fs/promises'
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
 const PROJECT = 'demo-medical-shift'
-const FID = 'hospitalA'
 const DOCS = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`
 const URL_ = 'http://127.0.0.1:4180'
 const shots = process.env.SHOTS
@@ -67,8 +67,8 @@ async function oidcLogin() {
   await oidc.getByText('まだ病院に参加していません').waitFor()
 }
 try {
-  await seed(`facilities/${FID}`, { name: { stringValue: 'テスト病院' }, suspended: { booleanValue: false } })
-  await seed(`ownerInvites/${FID}`, { email: { stringValue: 'owner@example.com' }, facilityName: { stringValue: 'テスト病院' } })
+  // 導入コマンドと同じ処理で登録する
+  const FID = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:8080' }, 'テスト病院', 'owner@example.com')
 
   const oidcDone = oidcLogin()
   oidcDone.catch(() => {}) // 失敗は最後の await で報告する
@@ -82,6 +82,15 @@ try {
   // 最初の管理者: メール確認が済むまでは管理者になれない
   await admin.goto(URL_)
   assert.equal(await admin.getByRole('button', { name: 'テストIDで続ける' }).count(), 0)
+
+  // ログインせずにデモを試し、終えるとログイン画面へ戻る
+  await admin.getByRole('link', { name: 'ログインせずにデモを試す' }).click()
+  await admin.getByRole('heading', { name: 'デモ病院' }).waitFor()
+  await admin.getByRole('link', { name: 'シフト作成' }).click()
+  await admin.getByRole('button', { name: '空の表から手で作る' }).click()
+  await admin.getByRole('button', { name: /^スタッフ30 1日:/ }).waitFor()
+  await admin.getByRole('button', { name: 'デモを終える' }).click()
+  await admin.getByRole('button', { name: 'Googleで続ける' }).waitFor()
   await signUp(admin, 'owner@example.com')
   await admin.getByText('まだ病院に参加していません').waitFor()
   assert.equal(await admin.getByRole('button', { name: '管理者として始める' }).count(), 0)

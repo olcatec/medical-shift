@@ -20,6 +20,7 @@ const open = computed(() => (periods.value ?? []).filter((p) => p.deadline && p.
     <section v-if="isPlanner && !ready" class="card">
       <p class="mb-3">{{ settings ? '初期設定の途中です。続きから再開できます。' : 'まず、いくつかの質問に答えて初期設定をしましょう。' }}</p>
       <RouterLink to="/setup" class="btn-primary">{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
+      <RouterLink v-if="!settings" to="/demo" class="btn ml-2">先にデモを試す</RouterLink>
     </section>
     <section v-else-if="isPlanner" class="card">
       <p class="mb-3">{{ monthLabel(next) }}の休暇希望を{{ session.mode === 'local' ? '入力' : '集め' }}ましょう。そろったら、シフトを自動作成できます。</p>
