@@ -48,8 +48,13 @@ async function oidcLogin() {
   await oidc.route('**/config.json', (r) => r.fulfill({ json: { oidc: { providerId: 'oidc.example', label: 'テストID' } } }))
   await oidc.goto(URL_)
   const [popup] = await Promise.all([oidc.waitForEvent('popup'), oidc.getByRole('button', { name: 'テストIDで続ける' }).click()])
-  await popup.getByRole('button', { name: /Add new account/ }).click()
-  await popup.getByRole('button', { name: /Auto-generate/ }).click()
+  // エミュレータの疑似ログイン画面は、表示後しばらくボタンが反応しないことがある
+  const generate = popup.getByRole('button', { name: /Auto-generate/ })
+  for (let i = 0; i < 10 && !(await generate.isVisible()); i++) {
+    await popup.getByRole('button', { name: /Add new account/ }).click()
+    await generate.waitFor({ timeout: 1000 }).catch(() => {})
+  }
+  await generate.click()
   await popup.getByRole('button', { name: /Sign in with/ }).click()
   await oidc.getByText('まだ病院に参加していません').waitFor()
 }

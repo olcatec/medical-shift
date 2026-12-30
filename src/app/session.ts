@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app'
 import { onAuthStateChanged, type Auth, type User } from 'firebase/auth'
 import { computed, markRaw, shallowReactive } from 'vue'
 import { openAccess, type Access, type Membership } from '../data/access.ts'
@@ -86,7 +87,10 @@ export async function selectFacility(m: Membership) {
       store: same?.store ?? markRaw(open(m.facilityId)),
     }
   } catch (e) {
-    fail(e)
+    if (!session.memberships?.includes(m)) return
+    // 読み込みと同時に除名された場合。所属一覧の更新が続けて届くので、エラー画面にはしない
+    if (e instanceof FirebaseError && e.code === 'permission-denied') session.current = null
+    else fail(e)
   }
 }
 export function leaveFacility() {
