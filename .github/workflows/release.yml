@@ -1,0 +1,47 @@
+# v0.1.0 のようなタグを付けると、PC版のインストーラーを作り、下書きのリリースに載せる。
+# 内容を確かめてから、GitHubの画面で公開する
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    environment: release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: タグと版が同じかを確かめる
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # 遠隔更新を受け取る版にするかは、リポジトリの変数で決まる（docs/desktop.md）
+      - run: npm run package
+        env:
+          UPDATE_URL: ${{ vars.UPDATE_URL }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      - name: 更新情報に署名する
+        if: vars.UPDATE_PUBLIC_KEY != ''
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          node scripts/release.ts manifest "release/medical-shift-setup-$V.exe" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/medical-shift-setup-$V.exe" release/latest.json
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+      - name: 下書きのリリースを作る
+        run: |
+          cd release
+          sha256sum medical-shift-setup-*.exe > SHA256SUMS.txt
+          FILES=(medical-shift-setup-*.exe SHA256SUMS.txt)
+          if [ -f latest.json ]; then FILES+=(latest.json); fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes "${FILES[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}

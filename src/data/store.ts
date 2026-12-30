@@ -1,3 +1,4 @@
+import type { Data } from './local.ts'
 import type { CollectionName, Collections, WithId } from './schema.ts'
 
 export type Unsubscribe = () => void
@@ -20,4 +21,8 @@ export interface FacilityStore {
   ): Unsubscribe
   /** すべて成功するか、すべて失敗するかのどちらかになる */
   commit(writes: Write[]): Promise<void>
+  /** 全データを読む。バックアップと移行に使う */
+  readAll(): Promise<Data>
+  /** 全データを置き換える。Firestore版では、途中で失敗すると一部だけ置き換わることがある。やり直せば直る */
+  replaceAll(data: Data): Promise<void>
 }

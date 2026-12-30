@@ -100,6 +100,7 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
       </select>
       <select class="input" aria-label="対応するスタッフ" :value="m.staffId ?? ''" :disabled="busy" @change="update(m, { staffId: value($event) || null })">
         <option value="">シフトに入らない</option>
+        <option v-if="m.staffId && staff && !staff.some((s) => s.id === m.staffId)" :value="m.staffId">（スタッフが見つかりません）</option>
         <option v-for="s in selectable(m.staffId)" :key="s.id" :value="s.id">{{ s.name }}</option>
       </select>
       <button class="btn" :disabled="busy || m.uid === session.user?.uid" @click="remove(m)">外す</button>

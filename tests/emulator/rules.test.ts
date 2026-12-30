@@ -5,6 +5,9 @@ import {
 import {
   collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
+import type { Firestore } from 'firebase/firestore'
+import { openFirestoreStore } from '../../src/data/firestore.ts'
+import { sample } from '../helpers.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 setLogLevel('silent')
@@ -206,4 +209,18 @@ describe('運営者と最初の管理者', () => {
     await assertSucceeds(list('owner', 'facilities/C/members'))
     await assertFails(claim('owner'))
   })
+})
+
+describe('全データの読み込み', () => {
+  const store = (uid: string) => openFirestoreStore(as(uid) as unknown as Firestore, 'A')
+  it('管理者は、権限ルールを通して多くのデータを置き換えられる。別の病院には影響しない', async () => {
+    const data = await sample(900)
+    await store('adminA').replaceAll(data)
+    expect(await store('adminA').readAll()).toEqual(data)
+    expect((await list('adminB', 'facilities/B/staff')).size).toBe(2)
+  })
+  it('スタッフと別の病院の人は、書き出しも置き換えもできない', () => each(['staff1A', 'adminB'], async (uid) => {
+    await assertFails(store(uid).readAll())
+    await assertFails(store(uid).replaceAll(await sample()))
+  }))
 })

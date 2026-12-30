@@ -3,6 +3,7 @@ import { monthLabel } from '../../domain/calendar.ts'
 import { toCsv } from '../../domain/label.ts'
 import type { Cell, Day } from '../../domain/types.ts'
 import { desktop } from '../desktop.ts'
+import { download } from '../download.ts'
 import { session } from '../session.ts'
 import { useTask } from '../useTask.ts'
 
@@ -14,11 +15,7 @@ const title = () => `${session.current?.facility.name ?? ''} ${monthLabel(props.
 
 function csv() {
   const text = toCsv(title(), props.days.map((d) => d.date), props.staff, props.rows, props.sections)
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
-  a.download = `${title()}.csv`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  download(`${title()}.csv`, text, 'text/csv')
 }
 const print = () => window.print()
 const pdf = () => run(() => desktop!.savePdf(title()))
