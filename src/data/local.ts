@@ -67,6 +67,7 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
     watchDoc: (c, id, next) => listen(c, () => next(read(c, id) as never)),
     list: async (c, filter) => { await queue; return list(c, filter) },
     get: async (c, id) => { await queue; return read(c, id) as never },
+    modify: (c, id, change) => update(() => ({ ...data, [c]: { ...data[c], [id]: plain(change(structuredClone(data[c][id] ?? null) as never)) } }), [c]),
     commit: (writes) => update(() => {
       const draft: Data = { ...data }
       for (const w of writes) {

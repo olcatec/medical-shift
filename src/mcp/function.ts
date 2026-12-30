@@ -7,7 +7,7 @@ import loadHighs from 'highs'
 import { version } from '../../package.json'
 import { solve } from '../solver/solve.ts'
 import { createCloudHandler } from './cloud.ts'
-import { openAs } from './openAs.ts'
+import { isActive, openAs } from './openAs.ts'
 
 process.env.TZ = 'Asia/Tokyo' // 今月と締切の表示に使う
 const admin = initializeApp()
@@ -20,9 +20,9 @@ const prepare = async () => {
   const config = await res.json() as object
   return createCloudHandler({
     origin, version, db: getFirestore(admin),
-    clientHosts: (process.env.MCP_CLIENT_HOSTS || 'claude.ai,claude.com,chatgpt.com,openai.com').split(','),
+    clientHosts: (process.env.MCP_CLIENT_HOSTS || 'claude.ai,claude.com,chatgpt.com,openai.com').split(',').map((h) => h.trim()).filter(Boolean),
     verifyIdToken: (token) => getAuth(admin).verifyIdToken(token, true),
-    openAs: async (uid) => openAs(config, await getAuth(admin).createCustomToken(uid)),
+    openAs: async (uid) => !(await isActive(getAuth(admin), uid)) ? null : openAs(config, await getAuth(admin).createCustomToken(uid)),
     // 公開先（Firebase Hosting）は60秒で打ち切るため、余裕を持って終える
     solve: async (p) => solve(await loadHighs(), p, { timeLimit: 40 }),
   })

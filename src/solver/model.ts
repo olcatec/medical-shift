@@ -263,6 +263,10 @@ export function buildModel(p: Problem): Built {
     if (r.type === 'offWish') for (const c of calls) cost[c]! += WEIGHTS.onCallOnOffWish
     cost[j]! += r.type === 'offWish' ? -WEIGHTS.offWish : WEIGHTS.workWish
   }
+  for (const id of p.nextOff ?? []) {
+    const i = index.get(id)!
+    for (const c of [night[i]![D - 1]!, ...onCall[i]![D - 1]!.values()]) if (c !== null) fix(c, 0)
+  }
   for (const l of p.locks) {
     const i = index.get(l.staffId)!
     for (const [id, j] of work[i]![l.day]!) fix(j, id === l.sectionId ? 1 : 0)

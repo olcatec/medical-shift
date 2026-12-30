@@ -7,7 +7,7 @@ import { desktop } from '../desktop.ts'
 import { download } from '../download.ts'
 import { session, useCloud } from '../session.ts'
 import { checkUpdate, installUpdate, setAutoUpdate, update } from '../update.ts'
-import { useTask } from '../useTask.ts'
+import { isChecked, resetCheck, useTask } from '../useTask.ts'
 
 const { store, facility, facilityId } = session.current!
 const { busy, error, run } = useTask()
@@ -43,6 +43,8 @@ const replace = () => run(async () => {
   // 取り違えても戻せるよう、先に今の内容を残す
   if (pc) await desktop!.createBackup()
   else if (!session.demo) await save()
+  // PC版では希望を募集しない
+  if (session.mode === 'local') for (const p of Object.values(data.periods) as { deadline: Date | null }[]) p.deadline = null
   await store.replaceAll(data)
   picked.value = null
   notice.value = pc ? '読み込みました。前の内容は、下の自動バックアップにあります。' : session.demo ? '読み込みました' : '読み込みました。前の内容は、ダウンロードしたファイルにあります。'
@@ -53,6 +55,7 @@ const replace = () => run(async () => {
 })
 
 const updating = useTask()
+const toggleAuto = (e: Event) => updating.run(() => setAutoUpdate(isChecked(e))).then((ok) => { if (!ok) resetCheck(e, !!update.value?.auto) })
 const STATUS = { idle: 'まだ確認していません', checking: '確認しています…', latest: '最新です', downloading: '新しい版を取り込んでいます…', ready: '新しい版の準備ができました' }
 </script>
 
@@ -99,7 +102,7 @@ const STATUS = { idle: 'まだ確認していません', checking: '確認して
         <p v-if="updating.error.value" class="error mb-2" role="alert">{{ updating.error.value }}</p>
         <button v-if="update.state.status === 'ready'" class="btn-primary" :disabled="updating.busy.value" @click="updating.run(installUpdate)">更新して開き直す</button>
         <button v-else class="btn" :disabled="updating.busy.value || ['checking', 'downloading'].includes(update.state.status)" @click="updating.run(checkUpdate)">今すぐ確認</button>
-        <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" :checked="update.auto" @change="updating.run(() => setAutoUpdate(($event.target as HTMLInputElement).checked))" />新しい版を自動で確認する</label>
+        <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" :checked="update.auto" @change="toggleAuto" />新しい版を自動で確認する</label>
         <p class="note mt-1">確認のときに、シフトや職員の情報は送りません。</p>
       </template>
     </section>

@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocFromServer, getDocsFromServer, onSnapshot, query, Timestamp, where, writeBatch, type DocumentData, type Firestore, type WriteBatch,
+  collection, doc, getDocFromServer, getDocsFromServer, onSnapshot, query, runTransaction, Timestamp, where, writeBatch, type DocumentData, type Firestore, type WriteBatch,
 } from 'firebase/firestore'
 import { plain } from './plain.ts'
 import { COLLECTIONS } from './schema.ts'
@@ -65,6 +65,10 @@ export function openFirestoreStore(db: Firestore, facilityId: string, onPending 
       const d = await getDocFromServer(doc(col(c), id))
       return d.exists() ? decode(d.id, d.data()) : null
     },
+    modify: (c, id, change) => runTransaction(db, async (t) => {
+      const ref = doc(col(c), id), now = await t.get(ref)
+      t.set(ref, plain(change(now.exists() ? fromFirestore(now.data()) : null)))
+    }),
     commit: (writes) => send((batch) => {
       for (const w of writes) {
         const ref = doc(col(w.collection), w.id)

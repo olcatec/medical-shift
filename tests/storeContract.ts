@@ -65,6 +65,15 @@ export function storeContract(open: () => Promise<FacilityStore>) {
     expect(await to.readAll()).toEqual(source)
   })
 
+  it('同時に書き換えても、互いの変更が消えない', async () => {
+    const s = await open()
+    const add = (day: number) => s.modify('requests', '2027-01_a', (now) => ({ month: '2027-01', staffId: 'a', days: { ...now?.days, [day]: 'off' } }))
+    await Promise.all([add(1), add(2), add(3)])
+    expect((await s.get('requests', '2027-01_a'))!.days).toEqual({ 1: 'off', 2: 'off', 3: 'off' })
+    await expect(s.modify('requests', '2027-01_a', () => { throw new Error('やめる') })).rejects.toThrow('やめる')
+    expect(Object.keys((await s.get('requests', '2027-01_a'))!.days)).toHaveLength(3)
+  })
+
   it('複数の変更と削除をまとめて反映する', async () => {
     const s = await open()
     await s.commit([

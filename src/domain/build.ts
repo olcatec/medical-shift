@@ -1,6 +1,7 @@
 import type { AffinityDoc, PeriodDoc, RequestDoc, SettingsDoc, SkillDoc, StaffDoc, WithId } from '../data/schema.ts'
 import { daysOfMonth } from './calendar.ts'
 import { isOff } from './check.ts'
+import { wantsOff } from './requests.ts'
 import type { Carry, Cell, Plan, Problem, Request } from './types.ts'
 
 export type Rows = Record<string, Cell[]>
@@ -38,6 +39,8 @@ export interface Source {
   affinities: AffinityDoc[]
   period: PeriodDoc | null
   requests: RequestDoc[]
+  /** 翌月の希望 */
+  nextRequests?: RequestDoc[]
   /** 前月のシフト */
   previous: Rows | null
   rows: Rows
@@ -70,6 +73,7 @@ export function buildProblem(s: Source): Problem {
     requests: s.requests.filter((r) => ids.has(r.staffId)).flatMap((r) => Object.entries(r.days)
       .map(([day, type]): Request => ({ staffId: r.staffId, day: Number(day) - 1, type }))
       .filter((q) => q.day >= 0 && q.day < days.length)),
+    nextOff: (s.nextRequests ?? []).filter((r) => ids.has(r.staffId) && r.days[1] && wantsOff(r.days[1])).map((r) => r.staffId),
   }
   const plan = planOf({ ...base, locks: [] }, s.rows)
   return {

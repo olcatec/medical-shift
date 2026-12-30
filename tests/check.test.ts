@@ -121,6 +121,12 @@ describe('夜の当番と希望の検算', () => {
       expect(found(type, 0, onCall)).toEqual([])
     }
   })
+  it('翌月の初日が休み希望なら、末日の当直は違反にする', () => {
+    const p = small({ nextOff: ['s0'] }, 3)
+    const last = (s: string) => check(p, plan(s, '休休休休休休休', '休休休休休休休')).filter((i) => i.code === 'before-off').map((i) => i.day)
+    expect(last('日日日休休休当')).toEqual([6])
+    expect(last('日日日休休休日')).toEqual([])
+  })
   it('免除を希望した日の当直とオンコールは警告する', () => {
     for (const onCall of [false, true]) {
       expect(found('noNight', 2, onCall)).toEqual([['no-night', 'warn', 2]])

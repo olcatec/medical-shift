@@ -4,7 +4,7 @@ import type { WithId } from '../../data/schema.ts'
 import type { GrantDoc } from '../../mcp/oauth.ts'
 import { desktop, type McpInfo } from '../desktop.ts'
 import { hasAi, isAdmin, isPlanner, session, useCloud } from '../session.ts'
-import { describeError, useTask } from '../useTask.ts'
+import { describeError, isChecked, resetCheck, useTask } from '../useTask.ts'
 
 const { busy, error, run } = useTask()
 const pc = !!desktop && session.mode === 'local'
@@ -14,7 +14,7 @@ const copy = (text: string) => run(async () => { await navigator.clipboard.write
 // PC版
 const info = ref<McpInfo | null>(null)
 if (pc) void run(async () => { info.value = await desktop!.mcpInfo() })
-const setPc = (on: boolean) => run(async () => { info.value = await desktop!.setMcp(on) })
+const setPc = (e: Event) => run(async () => { info.value = await desktop!.setMcp(isChecked(e)) }).then((ok) => { if (!ok) resetCheck(e, !!info.value?.on) })
 const saved = ref(false)
 const saveBundle = () => run(async () => { saved.value = await desktop!.saveMcpBundle() })
 const config = computed(() => info.value && JSON.stringify({ mcpServers: { 'medical-shift': { command: info.value.command, args: info.value.args } } }, null, 2))
@@ -24,13 +24,13 @@ const grants = shallowRef<WithId<GrantDoc>[]>([])
 const allowed = computed(() => !!session.current?.facility.mcp)
 const url = `${location.origin}/mcp`
 if (!pc && session.user) onUnmounted(useCloud().access.watchGrants(session.user.uid, (g) => { grants.value = g }, (e) => { error.value = describeError(e) }))
-const setCloud = (on: boolean) => run(async () => {
+const setCloud = (e: Event) => run(async () => {
+  const on = isChecked(e)
   const current = session.current!
   await useCloud().access.setMcp(current.facilityId!, on)
   session.current = { ...current, facility: { ...current.facility, mcp: on } }
-})
+}).then((ok) => { if (!ok) resetCheck(e, allowed.value) })
 const mine = computed(() => grants.value.filter((g) => g.facilityId === session.current?.facilityId))
-const checked = (e: Event) => (e.target as HTMLInputElement).checked
 const examples = computed(() => isPlanner.value
   ? ['来月の希望をまだ出していない人は？', '来月のシフトの下書きを作って、人が足りない日を教えて', '15日の田中さんと鈴木さんの当直を入れ替えて']
   : ['来月の私の当直はいつ？', '来月の5日と6日に、できれば休みたいと希望を出して', '12日は当直とオンコールの免除を希望したい'])
@@ -43,8 +43,8 @@ const examples = computed(() => isPlanner.value
   <div v-else class="flex max-w-3xl flex-col gap-4">
     <section class="card" aria-label="接続の許可">
       <p class="mb-3">Claudeなど、MCPに対応したAIから、シフトについて尋ねたり、頼んだりできます。</p>
-      <label v-if="pc && info" class="flex items-center gap-2 font-bold"><input type="checkbox" class="size-5" :checked="info.on" :disabled="busy" @change="setPc(checked($event))" />このPCのAIからの接続を許可する</label>
-      <label v-else-if="isAdmin" class="flex items-center gap-2 font-bold"><input type="checkbox" class="size-5" :checked="allowed" :disabled="busy" @change="setCloud(checked($event))" />この病院のメンバー全員に、AIとの接続を許可する</label>
+      <label v-if="pc && info" class="flex items-center gap-2 font-bold"><input type="checkbox" class="size-5" :checked="info.on" :disabled="busy" @change="setPc" />このPCのAIからの接続を許可する</label>
+      <label v-else-if="isAdmin" class="flex items-center gap-2 font-bold"><input type="checkbox" class="size-5" :checked="allowed" :disabled="busy" @change="setCloud" />この病院のメンバー全員に、AIとの接続を許可する</label>
       <ul class="note mt-3 list-disc pl-5">
         <li>AIに尋ねた内容に応じて、氏名、シフト、希望、習熟度などが、そのAIサービスへ送られます。施設の決まりを確かめてから使ってください。</li>
         <li>AIができるのは、{{ pc || isPlanner ? '閲覧、希望の入力、下書きの作成と手直しまでです。公開、削除、設定の変更はできません' : '公開シフトの閲覧と、自分の希望の提出だけです' }}。</li>

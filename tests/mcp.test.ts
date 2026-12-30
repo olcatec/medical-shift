@@ -94,6 +94,14 @@ describe('AIから使える操作', () => {
     expect(await store.get('drafts', month)).toEqual(draft)
   })
 
+  it('同時に頼まれた変更は、どちらも残る', async () => {
+    const { store, call } = await facility()
+    await call('create_draft', { month })
+    await Promise.all([['s4', 3], ['s5', 4]].map(([staffId, day]) => call('edit_draft', { month, changes: [{ staffId, day, sectionId: null }] })))
+    expect((await store.get('drafts', month))!.locks).toMatchObject({ s4: [2], s5: [3] })
+    await Promise.all([5, 6].map((day) => call('set_requests', { month, staffId: 's1', changes: [{ day, type: 'off' }] })))
+    expect((await store.get('requests', `${month}_s1`))!.days).toEqual({ 5: 'off', 6: 'off' })
+  })
   it('自動作成の間に人が直した下書きは、消さない', async () => {
     const edit = { rows: { s1: [] }, locks: {}, updatedAt: new Date(1) }
     const { store, call } = await facility({ solve: async (p) => {

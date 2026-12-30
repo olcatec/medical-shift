@@ -25,7 +25,7 @@ export interface GrantDoc {
   clientHost: string
   createdAt: Date
   usedAt: Date
-  /** 新しい順。更新の行き違いに備えて、1つ前も短い間だけ使える */
+  /** 新しい順。更新の行き違いに備えて、古いものも、次を発行してから短い間だけ使える */
   tokens: { access: string; refresh: string; at: number }[]
 }
 
@@ -170,12 +170,14 @@ export function openOAuth(o: OAuthOptions) {
       const ok = await db.runTransaction(async (t) => {
         const g = (await t.get(ref)).data() as GrantDoc | undefined
         if (!g || g.clientId !== get('client_id')) return false
-        const [latest, previous] = g.tokens
-        const current = !!latest && same(latest.refresh, given)
-        const late = !!previous && same(previous.refresh, given)
-        if (late && now() - latest!.at > OVERLAP) t.delete(ref) // 使用済みのものが使われた。盗まれたおそれがあるため、接続ごと取り消す
-        if (!(current && now() - latest.at < GRANT_LIFE) && !(late && now() - latest!.at <= OVERLAP)) return false
-        t.update(ref, { tokens: [issued.saved, latest], usedAt: new Date(now()) })
+        const n = g.tokens.findIndex((x) => same(x.refresh, given))
+        const usable = n === 0 ? now() - g.tokens[0]!.at < GRANT_LIFE : n > 0 && now() - g.tokens[n - 1]!.at <= OVERLAP
+        if (!usable) {
+          t.delete(ref) // 使用済みのものが使われた。盗まれたおそれがあるため、接続ごと取り消す
+          return false
+        }
+        const recent = g.tokens.filter((_, i) => i === 0 || now() - g.tokens[i - 1]!.at <= OVERLAP)
+        t.update(ref, { tokens: [issued.saved, ...recent].slice(0, 20), usedAt: new Date(now()) })
         return true
       })
       if (!ok) throw invalid()
@@ -185,11 +187,12 @@ export function openOAuth(o: OAuthOptions) {
   }
 
   /** 接続の持ち主を返す。使えなければ null */
-  async function verify(access: string): Promise<{ uid: string; facilityId: string; clientId: string; expiresAt: number } | null> {
+  async function verify(access: string): Promise<{ id: string; uid: string; facilityId: string; clientId: string; expiresAt: number } | null> {
     const g = (await grantRef(access)?.get())?.data() as GrantDoc | undefined
     const found = g?.tokens.find((x) => same(x.access, hash(access)))
     if (!g || !found || now() - found.at > ACCESS_LIFE) return null
-    return { uid: g.uid, facilityId: g.facilityId, clientId: g.clientId, expiresAt: Math.floor((found.at + ACCESS_LIFE) / SECOND) }
+    return { id: access.split('.')[0]!, uid: g.uid, facilityId: g.facilityId, clientId: g.clientId, expiresAt: Math.floor((found.at + ACCESS_LIFE) / SECOND) }
   }
-  return { resource, metadata, checkRequest, decide, token, verify }
+  const revoke = (id: string) => grants.doc(id).delete()
+  return { resource, metadata, checkRequest, decide, token, verify, revoke }
 }

@@ -10,8 +10,8 @@ import { callTool, toolsFor, type ToolContext } from './tools.ts'
 
 export interface CloudOptions extends OAuthOptions {
   version: string
-  /** 本人としてFirestoreを開く。権限ルールは、画面から使うときと同じように働く */
-  openAs(uid: string): Promise<{ db: Firestore; close(): Promise<void> }>
+  /** 本人としてFirestoreを開く。権限ルールは、画面から使うときと同じように働く。アカウントが消されたか、止められていれば null */
+  openAs(uid: string): Promise<{ db: Firestore; close(): Promise<void> } | null>
   solve: ToolContext['solve']
 }
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -26,15 +26,19 @@ export function createCloudHandler(o: CloudOptions): (request: Request) => Promi
     verifier: { async verifyAccessToken(token) {
       const g = await oauth.verify(token)
       if (!g) throw new OAuthError(OAuthErrorCode.InvalidToken, 'The access token is invalid or expired')
-      return { token, clientId: g.clientId, scopes: [SCOPE], expiresAt: g.expiresAt, resource: resourceUrl, extra: { uid: g.uid, facilityId: g.facilityId } }
+      return { token, clientId: g.clientId, scopes: [SCOPE], expiresAt: g.expiresAt, resource: resourceUrl, extra: { id: g.id, uid: g.uid, facilityId: g.facilityId } }
     } },
   })
 
   async function mcp(request: Request): Promise<Response> {
     const auth = await gate(request)
     if (auth instanceof Response) return auth
-    const { uid, facilityId } = auth.extra as { uid: string; facilityId: string }
+    const { id, uid, facilityId } = auth.extra as { id: string; uid: string; facilityId: string }
     const user = await o.openAs(uid)
+    if (!user) {
+      await oauth.revoke(id)
+      return json({ error: 'invalid_token', error_description: 'The account no longer exists' }, 401)
+    }
     try {
       const at = (path = '') => doc(user.db, `facilities/${facilityId}${path}`)
       // 所属がなければ、ルールが読み取りを断る

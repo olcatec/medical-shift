@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { RequestDoc, Role } from '../data/schema.ts'
+import type { DraftDoc, RequestDoc, Role } from '../data/schema.ts'
 import type { FacilityStore } from '../data/store.ts'
 import { buildProblem, planOf, rowsOf, type Rows } from '../domain/build.ts'
 import { addMonths, dayOfWeek, daysOfMonth, monthLabel, thisMonth, WEEKDAYS } from '../domain/calendar.ts'
@@ -63,8 +63,11 @@ function applyRequests(m: string, now: RequestDoc['days'], changes: { day: numbe
 }
 async function saveRequests({ store }: ToolContext, m: string, staffId: string, changes: { day: number; type: RequestType | 'none' }[]) {
   const id = `${m}_${staffId}`
-  const days = applyRequests(m, (await store.get('requests', id))?.days ?? {}, changes)
-  await store.commit([{ type: 'set', collection: 'requests', id, data: { month: m, staffId, days } }])
+  let days: RequestDoc['days'] = {}
+  await store.modify('requests', id, (now) => {
+    days = applyRequests(m, now?.days ?? {}, changes)
+    return { month: m, staffId, days }
+  })
   return days
 }
 
@@ -82,13 +85,13 @@ function table(m: string, staff: Named[], sections: Named[], rows: Rows, marks?:
 /** 作成中のシフトと、自動作成・検算に渡す問題 */
 async function loadMonth(store: FacilityStore, m: string) {
   const before = addMonths(m, -1)
-  const [staff, skills, affinities, requests, settings, period, draft, published, prevPublished, prevDraft] = await Promise.all([
-    store.list('staff'), store.list('skills'), store.list('affinities'), store.list('requests', { month: m }), store.get('settings', 'main'),
+  const [staff, skills, affinities, requests, nextRequests, settings, period, draft, published, prevPublished, prevDraft] = await Promise.all([
+    store.list('staff'), store.list('skills'), store.list('affinities'), store.list('requests', { month: m }), store.list('requests', { month: addMonths(m, 1) }), store.get('settings', 'main'),
     store.get('periods', m), store.get('drafts', m), store.get('schedules', m), store.get('schedules', before), store.get('drafts', before),
   ])
   if (!settings || settings.setupStep !== null) throw new Error('初期設定が終わっていません。アプリの画面で初期設定をしてください')
   const problem = buildProblem({
-    month: m, staff, skills, settings, affinities, period, requests, previous: prevPublished?.rows ?? prevDraft?.rows ?? null,
+    month: m, staff, skills, settings, affinities, period, requests, nextRequests, previous: prevPublished?.rows ?? prevDraft?.rows ?? null,
     rows: draft?.rows ?? {}, locks: draft?.locks ?? {}, keepInactive: m <= thisMonth(),
   })
   return { problem, draft, published }
@@ -97,7 +100,7 @@ const MAX_ISSUES = 60
 function issueText(p: Problem, issues: Issue[]): string {
   if (issues.length === 0) return '確認が必要な点: なし'
   const sorted = groupIssues(issues).sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error') || (a.day ?? -1) - (b.day ?? -1))
-  const lines = sorted.slice(0, MAX_ISSUES).map((i) => `- ${i.severity === 'error' ? '【違反】' : ''}${i.day !== null ? `${i.day + 1}日 ` : ''}${describeIssue(i, p)}`)
+  const lines = sorted.slice(0, MAX_ISSUES).map((i) => `- ${i.severity === 'error' ? '【違反】' : ''}${i.day !== null ? `${i.day + 1}日${i.code === 'section-switch' ? 'の週' : ''} ` : ''}${describeIssue(i, p)}`)
   return [`確認が必要な点（${sorted.length}件。【違反】は必ず守る条件を満たしていないもの）:`, ...lines,
     ...(sorted.length > MAX_ISSUES ? [`- ほか${sorted.length - MAX_ISSUES}件`] : [])].join('\n')
 }
@@ -218,8 +221,11 @@ export const TOOLS: Tool[] = [
       if (r.status === 'infeasible') throw new Error('必ず守る条件どうしが矛盾しているため、作成できません。固定した予定と「休み必須」を見直してください')
       if (!r.plan) throw new Error('時間内に案を作れませんでした。アプリの画面から作成してください')
       // 計算している間に人が直していたら、その変更を消さない
-      if ((await store.get('drafts', m))?.updatedAt.getTime() !== draft?.updatedAt.getTime()) throw new Error('作成している間に、ほかの人が下書きを直したため、保存しませんでした。get_draft で確かめてから、もう一度作成してください')
-      await store.commit([{ type: 'set', collection: 'drafts', id: m, data: { rows: rowsOf(p, r.plan), locks: draft?.locks ?? {}, updatedAt: new Date() } }])
+      const rows = rowsOf(p, r.plan)
+      await store.modify('drafts', m, (now) => {
+        if (now?.updatedAt.getTime() !== draft?.updatedAt.getTime()) throw new Error('作成している間に、ほかの人が下書きを直したため、保存しませんでした。get_draft で確かめてから、もう一度作成してください')
+        return { rows, locks: draft?.locks ?? {}, updatedAt: new Date() }
+      })
       return [`${monthLabel(m)}の下書きを作りました。${r.status === 'optimal' ? '' : '時間内に見つかった最も良い案で、アプリの画面で作り直すと改善することがあります。'}${PUBLISH_NOTE}`,
         table(m, p.staff, p.sections, rowsOf(p, r.plan)), issueText(p, check(p, r.plan))].join('\n')
     },
@@ -237,33 +243,36 @@ export const TOOLS: Tool[] = [
     async run({ store }, { month: m, changes }) {
       const { problem: p, draft } = await loadMonth(store, m)
       if (!draft) throw new Error(`${monthLabel(m)}の下書きがありません。先に create_draft で作ってください`)
-      const rows = rowsOf(p, planOf(p, draft.rows))
-      const locks = Object.fromEntries(Object.entries(draft.locks).map(([k, v]) => [k, new Set(v)]))
+      let rows: Rows = {}
       const section = (id: string) => { if (!p.sections.some((k) => k.id === id)) throw new Error(`部門「${id}」はありません。list_staff でIDを確かめてください`) }
-      // 当直の翌日の明けは前日で決まるため、日の順に当てはめる
-      for (const c of [...changes].sort((a, b) => a.day - b.day)) {
-        checkDay(m, c.day)
-        const s = p.staff.find((x) => x.id === c.staffId)
-        if (!s) throw new Error(`スタッフ「${c.staffId}」はいません。list_staff でIDを確かめてください`)
-        const d = c.day - 1, who = `${s.name}さんの${c.day}日`
-        if (c.sectionId !== null) section(c.sectionId)
-        if (c.onCall !== null) section(c.onCall)
-        const needsDay = p.night.includesDay && p.days[d]!.kind === 'weekday'
-        if (c.night && needsDay && c.sectionId === null) throw new Error(`${who}: 平日の当直には、日中の部門も指定してください`)
-        if (c.night && !needsDay && c.sectionId !== null) throw new Error(`${who}: この日の当直では、日中は勤務しません。sectionId を null にしてください`)
-        if (c.night && c.onCall !== null) throw new Error(`${who}: 当直とオンコールは同時に指定できません`)
-        const cell: Cell = { sectionId: c.sectionId, night: c.night, after: false, onCall: c.onCall }
-        const next = [...rows[s.id]!]
-        next[d] = cell
-        const i = p.staff.indexOf(s)
-        rows[s.id] = planOf(p, { ...rows, [s.id]: next })[i]!
-        if (rows[s.id]![d]!.after) throw new Error(`${who}: 前日の当直明けです。先に前日の当直を外してください`)
-        const set = (locks[s.id] ??= new Set())
-        if (c.lock) set.add(d)
-        else set.delete(d)
+      const apply = (now: DraftDoc): DraftDoc => {
+        rows = rowsOf(p, planOf(p, now.rows))
+        const locks = Object.fromEntries(Object.entries(now.locks).map(([k, v]) => [k, new Set(v)]))
+        // 当直の翌日の明けは前日で決まるため、日の順に当てはめる
+        for (const c of [...changes].sort((a, b) => a.day - b.day)) {
+          checkDay(m, c.day)
+          const s = p.staff.find((x) => x.id === c.staffId)
+          if (!s) throw new Error(`スタッフ「${c.staffId}」はいません。list_staff でIDを確かめてください`)
+          const d = c.day - 1, who = `${s.name}さんの${c.day}日`
+          if (c.sectionId !== null) section(c.sectionId)
+          if (c.onCall !== null) section(c.onCall)
+          const needsDay = p.night.includesDay && p.days[d]!.kind === 'weekday'
+          if (c.night && needsDay && c.sectionId === null) throw new Error(`${who}: 平日の当直には、日中の部門も指定してください`)
+          if (c.night && !needsDay && c.sectionId !== null) throw new Error(`${who}: この日の当直では、日中は勤務しません。sectionId を null にしてください`)
+          if (c.night && c.onCall !== null) throw new Error(`${who}: 当直とオンコールは同時に指定できません`)
+          const cell: Cell = { sectionId: c.sectionId, night: c.night, after: false, onCall: c.onCall }
+          const next = [...rows[s.id]!]
+          next[d] = cell
+          const i = p.staff.indexOf(s)
+          rows[s.id] = planOf(p, { ...rows, [s.id]: next })[i]!
+          if (rows[s.id]![d]!.after) throw new Error(`${who}: 前日の当直明けです。先に前日の当直を外してください`)
+          const set = (locks[s.id] ??= new Set())
+          if (c.lock) set.add(d)
+          else set.delete(d)
+        }
+        return { rows, locks: Object.fromEntries(Object.entries(locks).map(([k, v]) => [k, [...v]])), updatedAt: new Date() }
       }
-      await store.commit([{ type: 'set', collection: 'drafts', id: m,
-        data: { rows, locks: Object.fromEntries(Object.entries(locks).map(([k, v]) => [k, [...v]])), updatedAt: new Date() } }])
+      await store.modify('drafts', m, (now) => apply(now ?? draft))
       const plan = planOf(p, rows)
       const touched = [...new Set(changes.map((c) => c.staffId))]
       return [`${changes.length}件を直しました。${PUBLISH_NOTE}`, '直した人の予定:',

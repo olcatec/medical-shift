@@ -24,6 +24,10 @@ export function describeError(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 }
 
+export const isChecked = (e: Event) => (e.target as HTMLInputElement).checked
+/** 保存に失敗したチェックボックスを、実際の設定に合わせて戻す */
+export const resetCheck = (e: Event, value: boolean) => { (e.target as HTMLInputElement).checked = value }
+
 /** 二重送信を防ぎ、失敗を画面に出す */
 export function useTask() {
   const busy = ref(false)

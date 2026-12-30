@@ -119,6 +119,8 @@ export function check(p: Problem, plan: Plan): Issue[] {
     if (r.type === 'noNight' && hasDuty(cell(r.staffId, r.day))) add('warn', 'no-night', r.day, [r.staffId])
     if (wantsOff(r.type) && r.day > 0 && hasDuty(cell(r.staffId, r.day - 1))) add('error', 'before-off', r.day - 1, [r.staffId])
   }
+  const last = p.days.length - 1
+  for (const id of p.nextOff ?? []) if (hasDuty(cell(id, last))) add('error', 'before-off', last, [id])
   for (const l of p.locks) {
     const c = cell(l.staffId, l.day)
     if (c.sectionId !== l.sectionId || c.night !== l.night || c.onCall !== l.onCall) add('error', 'lock', l.day, [l.staffId])

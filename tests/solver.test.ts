@@ -149,6 +149,14 @@ describe('自動作成', () => {
     const duty = plan!.filter((r) => r[2]!.night || r[2]!.onCall).length
     expect(duty).toBe(type === 'off' ? 1 : 0)
   })
+  it('翌月の初日が休み希望の人は、末日の当直とオンコールに入れない', () => {
+    const p = small({}, 8)
+    p.sections[0]!.onCall = { need: everyday, skipLevel: null }
+    p.nextOff = p.staff.map((s) => s.id).slice(0, 6)
+    const { plan } = run(p)
+    expect(codes(p, plan!)).not.toContain('before-off')
+    expect(plan!.map((r) => r[6]!.night || !!r[6]!.onCall)).toEqual([false, false, false, false, false, false, true, true])
+  })
 
   it('免除を希望した日は、ほかに入れる人がいれば当直とオンコールを入れない', () => {
     const p = small({}, 8)

@@ -89,7 +89,7 @@ export const leaveDemo = () => location.assign('/')
 
 function fail(e: unknown) {
   if (session.demo) return
-  session.error = e instanceof SyntaxError ? 'データファイルが壊れています' : e instanceof Error ? e.message : String(e)
+  session.error = desktop && e instanceof SyntaxError ? 'データファイルが壊れています' : e instanceof Error ? e.message : String(e)
   session.phase = 'failed'
 }
 

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 import { createCloudHandler } from '../../src/mcp/cloud.ts'
-import { openAs } from '../../src/mcp/openAs.ts'
+import { isActive, openAs } from '../../src/mcp/openAs.ts'
 import { openAccess } from '../../src/data/access.ts'
 
 process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:18180'
@@ -26,7 +26,7 @@ let clock = 0
 const fetchClient = vi.fn(async (url: any, _init?: RequestInit) => Response.json({ client_id: String(url), client_name: 'Claude', redirect_uris: [CALLBACK, 'http://localhost/callback'] }))
 const handle = createCloudHandler({
   origin: ORIGIN, version: 'test', db, clientHosts: ['claude.ai'], now: () => Date.now() + clock, fetch: fetchClient as typeof fetch,
-  verifyIdToken: (t) => auth.verifyIdToken(t), openAs: async (uid) => openAs(config, await auth.createCustomToken(uid), emulator),
+  verifyIdToken: (t) => auth.verifyIdToken(t), openAs: async (uid) => !(await isActive(auth, uid)) ? null : openAs(config, await auth.createCustomToken(uid), emulator),
   solve: async () => { throw new Error('not used') },
 })
 const send = (path: string, init?: RequestInit) => handle(new Request(new URL(path, ORIGIN), init))
@@ -169,6 +169,29 @@ describe('AIとの接続（クラウド版）', () => {
     clock = 2 * MINUTE
     expect((await tokenRequest({ grant_type: 'refresh_token', refresh_token: old })).status).toBe(400)
     expect((await tokenRequest({ grant_type: 'refresh_token', refresh_token: next.refresh_token! })).status).toBe(400)
+  })
+
+  it('盗んだ人が続けて更新しても、本来の値が使われた時点で取り消す', async () => {
+    const { saved, connect } = connector('staff')
+    await connect()
+    const refresh = async (refresh_token: string) => {
+      const res = await tokenRequest({ grant_type: 'refresh_token', refresh_token })
+      return res.ok ? await res.json() as OAuthTokens : null
+    }
+    const old = saved.tokens!.refresh_token!, second = (await refresh(old))!, third = (await refresh(second.refresh_token!))!
+    clock = 2 * MINUTE
+    expect(await refresh(old)).toBeNull()
+    expect(await refresh(third.refresh_token!)).toBeNull()
+    expect((await send('/mcp', { method: 'POST', headers: { Authorization: `Bearer ${third.access_token}` }, body: '{}' })).status).toBe(401)
+  })
+  it('アカウントが消されたら使えなくなり、作り直されることもない', async () => {
+    const { saved, connect } = connector('staff')
+    await connect()
+    await auth.deleteUser(uids.staff!)
+    const res = await send('/mcp', { method: 'POST', headers: { Authorization: `Bearer ${saved.tokens!.access_token}` }, body: '{}' })
+    expect(res.status).toBe(401)
+    await expect(auth.getUser(uids.staff!)).rejects.toMatchObject({ code: 'auth/user-not-found' })
+    expect((await db.collection('mcpGrants').where('uid', '==', uids.staff).get()).size).toBe(0)
   })
 
   it('許可しない場合と、許可できない人の場合', async () => {
