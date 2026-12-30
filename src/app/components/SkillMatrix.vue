@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { SkillDoc, StaffDoc, WithId } from '../../data/schema.ts'
+import { KINDS, LEVEL_LABEL } from '../../domain/setup.ts'
 import type { Level, Section } from '../../domain/types.ts'
 import { session } from '../session.ts'
 import { useOptimistic } from '../useOptimistic.ts'
 
 const props = defineProps<{ staff: WithId<StaffDoc>[]; skills: WithId<SkillDoc>[]; sections: Section[]; hasNight: boolean; hasOnCall: boolean }>()
-const LEVELS = ['未経験', '研修中', '独り立ち', 'リーダー']
 const COLORS = ['bg-white text-slate-400', 'bg-amber-100', 'bg-teal-100', 'bg-teal-700 text-white']
 const { store } = session.current!
 const error = ref('')
@@ -22,11 +22,19 @@ const cycle = (id: string, section: string) => {
   const { levels } = of(id)
   update(id, { levels: { ...levels, [section]: (((levels[section] ?? 0) + 1) % 4) as Level } })
 }
+// 動いている部門には必ず責任者を置くため、いない部門を先に知らせる
+const noLead = computed(() => props.sections.filter((k) => KINDS.some((d) => k.demand[d].need > 0) && !props.staff.some((s) => of(s.id).levels[k.id] === 3)))
 </script>
 
 <template>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <p class="note mb-2">欄をタップすると {{ LEVELS.join(' → ') }} の順に変わります。変更は自動で保存されます。</p>
+  <p class="note mb-2">欄をタップすると {{ LEVEL_LABEL.join(' → ') }} の順に変わります。変更は自動で保存されます。</p>
+  <ul class="note mb-2 list-disc pl-5">
+    <li><b>3 責任者</b>: 部門が動いている日は、必ず1人置きます。休みや当直明けがあるため、1部門に2〜3人いると組みやすくなります。</li>
+    <li><b>2 単独可</b>: 1人で業務ができます。当直にいる夜は、その部門のオンコールが不要になります。</li>
+    <li><b>1 見習い</b>: 必要人数には数えず、責任者がいる日にだけ置きます。</li>
+  </ul>
+  <p v-if="noLead.length" class="mb-2 rounded bg-amber-50 p-2 text-sm" role="status">責任者がまだいない部門: {{ noLead.map((k) => k.name).join('、') }}</p>
   <div class="overflow-x-auto">
     <table class="text-sm">
       <thead>
@@ -34,7 +42,7 @@ const cycle = (id: string, section: string) => {
           <th class="sticky left-0 bg-white"></th>
           <th v-for="k in sections" :key="k.id" class="whitespace-nowrap px-1 py-1 font-medium">{{ k.name }}</th>
           <th v-if="hasNight" class="whitespace-nowrap px-2 font-medium">当直に入る</th>
-          <th v-if="hasOnCall" class="whitespace-nowrap px-2 font-medium" title="独り立ち以上の部門だけを担当します">オンコールに入る</th>
+          <th v-if="hasOnCall" class="whitespace-nowrap px-2 font-medium" title="単独可と責任者の部門だけを担当します">オンコールに入る</th>
           <th class="whitespace-nowrap px-2 font-medium" title="同じ週は、できるだけ同じ部門を担当します">同じ部門を続ける</th>
         </tr>
       </thead>
@@ -43,8 +51,8 @@ const cycle = (id: string, section: string) => {
           <th class="sticky left-0 whitespace-nowrap bg-white pr-3 text-left font-medium">{{ s.name }}</th>
           <td v-for="k in sections" :key="k.id" class="p-0.5">
             <button type="button" class="w-full min-w-18 cursor-pointer rounded border border-slate-200 px-1 py-1.5"
-              :class="COLORS[of(s.id).levels[k.id] ?? 0]" :aria-label="`${s.name} ${k.name}: ${LEVELS[of(s.id).levels[k.id] ?? 0]}`"
-              @click="cycle(s.id, k.id)">{{ LEVELS[of(s.id).levels[k.id] ?? 0] }}</button>
+              :class="COLORS[of(s.id).levels[k.id] ?? 0]" :aria-label="`${s.name} ${k.name}: ${LEVEL_LABEL[of(s.id).levels[k.id] ?? 0]}`"
+              @click="cycle(s.id, k.id)">{{ LEVEL_LABEL[of(s.id).levels[k.id] ?? 0] }}</button>
           </td>
           <td v-if="hasNight" class="text-center"><input type="checkbox" class="size-5" :aria-label="`${s.name} 当直に入る`" :checked="of(s.id).canNight"
             @change="update(s.id, { canNight: ($event.target as HTMLInputElement).checked })" /></td>

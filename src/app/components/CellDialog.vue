@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { LEVEL_LABEL } from '../../domain/setup.ts'
 import type { Cell, Day, Problem, Staff } from '../../domain/types.ts'
 
 const props = defineProps<{ problem: Problem; staff: Staff; day: Day; cell: Cell; locked: boolean; busy: boolean }>()
 const emit = defineEmits<{ save: [cell: Cell, locked: boolean]; close: [] }>()
-const LEVELS = ['未経験', '研修中', '独り立ち', 'リーダー']
 
 const dialog = useTemplateRef('dialog')
 onMounted(() => dialog.value!.showModal())
@@ -38,7 +38,7 @@ const save = () => emit('save', { sectionId: sectionId.value, night: night.value
       <fieldset class="flex flex-wrap gap-2"><legend class="mb-1 text-sm text-slate-600">日中</legend>
         <button type="button" class="btn" :class="{ 'border-teal-700 bg-teal-50 font-bold': sectionId === null }" :aria-pressed="sectionId === null" @click="pickSection(null)">勤務なし</button>
         <button v-for="k in problem.sections" :key="k.id" type="button" class="btn" :class="{ 'border-teal-700 bg-teal-50 font-bold': sectionId === k.id }" :aria-pressed="sectionId === k.id"
-          @click="pickSection(k.id)">{{ k.name }}<span class="ml-1 text-xs text-slate-500">{{ LEVELS[staff.skills[k.id] ?? 0] }}</span></button>
+          @click="pickSection(k.id)">{{ k.name }}<span class="ml-1 text-xs text-slate-500">{{ LEVEL_LABEL[staff.skills[k.id] ?? 0] }}</span></button>
       </fieldset>
       <label v-if="problem.night.need > 0" class="flex items-center gap-2"><input type="checkbox" class="size-5" :checked="night" @change="toggleNight(($event.target as HTMLInputElement).checked)" />当直</label>
       <label v-if="callSections.length" class="flex items-center gap-2">オンコール

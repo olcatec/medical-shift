@@ -32,22 +32,21 @@ export function demoProblem(o: DemoOptions = {}): Problem {
 
   const days = daysOfMonth(month)
   const section = (
-    id: string, name: string, weekday: [number, number], saturday: [number, number],
-    holiday: [number, number], sunday: [number, number], absorbsSurplus = false,
+    id: string, name: string, weekday: number, saturday: number, holiday: number, sunday: number, absorbsSurplus = false,
   ): Section => {
-    const f = ([need, leaders]: [number, number]) => ({ need, leaders })
+    const f = (need: number) => ({ need })
     const everyday = { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }
     return { id, name, absorbsSurplus,
       ...(onCall && (id === 'cath' || id === 'cpb') ? { onCall: { need: everyday, skipLevel: 2 as const } } : {}),
       demand: { weekday: f(weekday), saturday: f(saturday), holiday: f(holiday), sunday: f(sunday) } }
   }
   const sections = [
-    section('dialysis', '透析', [dialysis, 1], [5, 1], [5, 1], [0, 0]),
-    section('or', '手術室', [5, 1], [0, 0], [0, 0], [0, 0]),
-    section('cpb', '人工心肺', [2, 1], [0, 0], [0, 0], [0, 0]),
-    section('cath', '心カテ', [4, 1], [0, 0], [0, 0], [0, 0]),
-    section('icu', 'ICU・呼吸器', [2, 1], [1, 0], [1, 0], [1, 0]),
-    section('me', '機器管理', [2, 0], [1, 0], [0, 0], [0, 0], true),
+    section('dialysis', '透析', dialysis, 5, 5, 0),
+    section('or', '手術室', 5, 0, 0, 0),
+    section('cpb', '人工心肺', 2, 0, 0, 0),
+    section('cath', '心カテ', 4, 0, 0, 0),
+    section('icu', 'ICU・呼吸器', 2, 1, 1, 1),
+    section('me', '機器管理', 2, 1, 0, 0, true),
   ]
 
   // ベテラン9名・中堅14名・若手7名

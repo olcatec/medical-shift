@@ -8,7 +8,7 @@ import { registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
 const PROJECT = 'demo-medical-shift'
-const DOCS = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`
+const DOCS = `http://127.0.0.1:18180/v1/projects/${PROJECT}/databases/(default)/documents`
 const URL_ = 'http://127.0.0.1:4180'
 const shots = process.env.SHOTS
 
@@ -26,7 +26,7 @@ const toValue = (v: unknown): object =>
   : { mapValue: { fields: toFields(v as object) } }
 const toFields = (o: object) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, toValue(v)]))
 async function verifyEmail(email: string) {
-  const res = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/oobCodes`)
+  const res = await fetch(`http://127.0.0.1:19199/emulator/v1/projects/${PROJECT}/oobCodes`)
   const { oobCodes } = await res.json() as { oobCodes: { email: string; oobLink: string }[] }
   const link = oobCodes.findLast((c) => c.email === email)?.oobLink
   assert.ok(link, `確認メールが送信されていない: ${email}`)
@@ -68,13 +68,13 @@ async function oidcLogin() {
 }
 try {
   // 導入コマンドと同じ処理で登録する
-  const FID = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:8080' }, 'テスト病院', 'owner@example.com')
+  const FID = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, 'テスト病院', 'owner@example.com')
 
   const oidcDone = oidcLogin()
   oidcDone.catch(() => {}) // 失敗は最後の await で報告する
 
   // 初期設定の画面は electron.ts で確かめる
-  const dialysis = newSection('dialysis', '透析', { weekday: [1, 0] })
+  const dialysis = newSection('dialysis', '透析', { weekday: 1 })
   dialysis.onCall = { need: { weekday: 1, saturday: 0, sunday: 0, holiday: 0 }, skipLevel: 2 }
   await seed(`facilities/${FID}/settings/main`, toFields({
     ...defaultSettings(), setupStep: null, sections: [dialysis], night: { need: 1, includesDay: true, minGap: 2, skills: [] } }))
@@ -174,8 +174,10 @@ try {
   // シフトの作成。公開するまでスタッフには見えない
   await admin.getByRole('link', { name: 'スタッフ', exact: true }).click()
   for (const name of ['技士 花子', '技士 太郎']) {
-    await admin.getByRole('button', { name: `${name} 透析: 未経験` }).click()
-    await admin.getByRole('button', { name: `${name} 透析: 研修中` }).click()
+    await admin.getByRole('button', { name: `${name} 透析: 担当なし` }).click()
+    await admin.getByRole('button', { name: `${name} 透析: 1 見習い` }).click()
+    await admin.getByRole('button', { name: `${name} 透析: 2 単独可` }).click()
+    await admin.getByRole('button', { name: `${name} 透析: 3 責任者` }).waitFor()
     await admin.getByLabel(`${name} 当直に入る`).check()
     await admin.getByLabel(`${name} オンコールに入る`).check()
   }
@@ -204,8 +206,12 @@ try {
   await dialog.getByRole('button', { name: '決定' }).click()
   await admin.getByText('公開後に変更があります').waitFor()
   assert.equal(await own.innerText(), before)
+  // 手直しで責任者がいない日ができたので、公開の前に確認される
+  const asked: string[] = []
+  admin.on('dialog', (d) => { asked.push(d.message()); void d.accept() })
   await admin.getByRole('button', { name: '変更を公開' }).click()
   await admin.getByText('公開中です').waitFor()
+  assert.match(asked.join(), /違反が1件/)
   for (let i = 0; i < 50 && await own.innerText() === before; i++) await staff.waitForTimeout(100)
   assert.notEqual(await own.innerText(), before)
   const [download] = await Promise.all([staff.waitForEvent('download'), staff.getByRole('button', { name: 'CSV' }).click()])
@@ -235,12 +241,11 @@ try {
   assert.equal(await staff.getByRole('link', { name: 'メンバーと招待' }).count(), 0)
 
   // 除名すると見られなくなる
-  admin.on('dialog', (d) => d.accept())
   await row.getByRole('button', { name: '外す' }).click()
   await staff.getByText('まだ病院に参加していません').waitFor()
 
   // 2つの病院に所属する人が別の端末でログインすると、病院名から選べる
-  const second = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:8080' }, '第二病院', 'nobody@example.com')
+  const second = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, '第二病院', 'nobody@example.com')
   const { documents } = await (await fetch(`${DOCS}/facilities/${FID}/members`, { headers: { Authorization: 'Bearer owner' } })).json() as
     { documents: { fields: { uid: { stringValue: string }; email: { stringValue: string } } }[] }
   const owner = documents.find((d) => d.fields.email.stringValue === 'owner@example.com')!

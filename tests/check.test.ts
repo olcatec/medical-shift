@@ -47,6 +47,22 @@ describe('検算', () => {
     expect(edit((q) => { q.locks.push({ staffId: 's0', day: 6, sectionId: 'a', night: false, onCall: null }) })).toContain('lock')
   })
 
+  it('動いている部門に責任者がいない日は、必須条件の違反になる', () => {
+    const q = small({}, 3)
+    const lead = (r: Plan) => check(q, r).filter((i) => i.code === 'lead-short').map((i) => i.day)
+    q.staff[1]!.skills.a = q.staff[2]!.skills.a = 2
+    expect(lead(ok)).toEqual([1, 5, 6])
+    expect(check(q, ok).find((i) => i.code === 'lead-short')!.severity).toBe('error')
+    q.sections[0]!.demand.weekday = { need: 0 } // 動いていない部門には要らない
+    expect(lead(ok)).toEqual([])
+  })
+  it('責任者が1人も登録されていない部門は、1件にまとめて知らせる', () => {
+    const q = small({}, 3)
+    for (const s of q.staff) s.skills.a = 2
+    const found = check(q, ok).filter((i) => i.code.startsWith('lead-'))
+    expect(found).toMatchObject([{ code: 'lead-none', severity: 'error', day: null, sectionId: 'a' }])
+  })
+
   it('人員不足と相性を警告する', () => {
     const q = small({ affinities: [{ a: 's0', b: 's1', strength: 'avoid' }] }, 3)
     const got = codes(q, plan('当明休休休休休', '当明休休休休休', '休休休休休休休'))
@@ -59,9 +75,11 @@ describe('オンコールの検算', () => {
   const make = (skipLevel: 2 | 3 | null) => {
     const p = small({ offTarget: 7, maxOffCut: 7 }, 3)
     p.sections[0]!.onCall = { need: everyday, skipLevel }
+    p.sections[0]!.demand.weekday = { need: 0 }
+    for (const s of p.staff.slice(1)) s.skills.a = 2
     return p
   }
-  const night = plan('当明休休休休休', '休休休休休休休', '休休休休休休休') // s0 はリーダー
+  const night = plan('当明休休休休休', '休休休休休休休', '休休休休休休休') // s0 は責任者
   const shortDays = (p: Problem, q: Plan) => check(p, q).filter((i) => i.code === 'oncall-short').map((i) => i.day)
 
   it('当直者の習熟度に応じて、必要かどうかが変わる', () => {
@@ -73,7 +91,7 @@ describe('オンコールの検算', () => {
     p.sections[0]!.onCall!.skipLevel = 2
     expect(shortDays(p, night)).not.toContain(0)
   })
-  it('当直・明け・必須の休みの日と、独り立ち前の人には付けられない', () => {
+  it('当直・明け・必須の休みの日と、見習いには付けられない', () => {
     const at = (staff: number, day: number, edit = (_: Problem) => {}) => {
       const p = make(null), q = structuredClone(night)
       q[staff]![day]!.onCall = 'a'

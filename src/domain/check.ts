@@ -7,7 +7,7 @@ export interface Issue {
   code:
     | 'required-off' | 'unskilled' | 'after-night' | 'consecutive' | 'night-gap'
     | 'night-ineligible' | 'trainee-alone' | 'lock' | 'cell'
-    | 'section-short' | 'leader-short' | 'night-short' | 'night-skill-short'
+    | 'section-short' | 'lead-short' | 'lead-none' | 'night-short' | 'night-skill-short'
     | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish'
     | 'section-switch' | 'off-cut-over' | 'oncall-short' | 'oncall-invalid'
   day: number | null
@@ -78,14 +78,19 @@ export function check(p: Problem, plan: Plan): Issue[] {
     }
   })
 
+  // 責任者が1人も登録されていない部門は、日ごとではなく1件にまとめて知らせる
+  const noLead = new Set(p.sections.filter((k) => p.days.some((day) => k.demand[day.kind].need > 0)
+    && !p.staff.some((s) => s.skills[k.id] === 3)).map((k) => k.id))
+  for (const id of noLead) add('error', 'lead-none', null, [], 1, id)
+
   p.days.forEach((day, d) => {
     for (const k of p.sections) {
       const here = p.staff.filter((_, i) => plan[i]![d]!.sectionId === k.id)
       const at = (min: number) => here.filter((s) => (s.skills[k.id] ?? 0) >= min).length
-      const { need, leaders } = k.demand[day.kind]
+      const { need } = k.demand[day.kind]
       const trainees = here.filter((s) => s.skills[k.id] === 1)
       if (at(2) < need) add('warn', 'section-short', d, [], need - at(2), k.id)
-      if (at(3) < leaders) add('warn', 'leader-short', d, [], leaders - at(3), k.id)
+      if (need > 0 && at(3) === 0 && !noLead.has(k.id)) add('error', 'lead-short', d, [], 1, k.id)
       if (trainees.length > at(3)) add('error', 'trainee-alone', d, trainees.map((s) => s.id), 1, k.id)
     }
     const onNight = p.staff.filter((_, i) => plan[i]![d]!.night)

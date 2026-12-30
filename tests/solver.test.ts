@@ -23,7 +23,7 @@ describe('自動作成', () => {
   })
 
   it('必須の休みを、人数不足になっても守る', () => {
-    const ids = [0, 1, 2, 3, 4]
+    const ids = [1, 2, 3, 4, 5]
     const p = small({ requests: ids.map((i) => ({ staffId: `s${i}`, day: 3, type: 'off' as const })) })
     const { plan } = run(p)
     expect(errors(p, plan!)).toEqual([])
@@ -31,7 +31,7 @@ describe('自動作成', () => {
     expect(codes(p, plan!)).toContain('section-short')
   })
 
-  it('研修中の人は、リーダーと同じ日にだけ置く', () => {
+  it('見習いは、責任者と同じ日にだけ置く', () => {
     const p = small()
     p.staff[5]!.skills.a = 1
     p.staff[5]!.canNight = false
@@ -39,7 +39,24 @@ describe('自動作成', () => {
     expect(errors(p, plan!)).toEqual([])
     const days = plan![5]!.flatMap((c, d) => (c.sectionId ? [d] : []))
     expect(days.length).toBeGreaterThan(0)
-    for (const d of days) expect(plan![0]![d]!.sectionId).toBe('a')
+    for (const d of days) expect([0, 1, 2].some((i) => plan![i]![d]!.sectionId === 'a')).toBe(true)
+  })
+
+  it('人手が足りなくても、動いている部門すべてに毎日責任者を置く', () => {
+    const p = small({ offTarget: 3 }, 8)
+    p.night.need = 0
+    p.sections.push({ ...structuredClone(p.sections[0]!), id: 'b', name: 'B' })
+    p.sections[0]!.demand.weekday = { need: 5 }
+    p.staff.forEach((s, i) => { s.skills = i < 2 ? { a: 3, b: 2 } : i < 4 ? { a: 2, b: 3 } : { a: 2, b: 2 } })
+    const { plan } = run(p)
+    expect(errors(p, plan!)).toEqual([])
+    expect(codes(p, plan!)).toContain('section-short')
+  })
+
+  it('責任者がどうしても足りない日は、案を作ったうえで違反として知らせる', () => {
+    const p = small({ requests: [0, 1, 2].map((i) => ({ staffId: `s${i}`, day: 3, type: 'off' as const })) })
+    const { plan } = run(p)
+    expect(errors(p, plan!).map((i) => [i.code, i.day])).toEqual([['lead-short', 3]])
   })
 
   it.each(['strong', 'avoid'] as const)('相性設定のある2人を、避けられるなら同じ夜にしない（%s）', (strength) => {
@@ -65,7 +82,7 @@ describe('自動作成', () => {
     const { plan } = run(p) // 必要な延べ14人日に対して、公休を守ると延べ18人日 → 不足なし
     expect(codes(p, plan!)).not.toContain('off-count')
 
-    p.sections[0]!.demand.weekday = { need: 4, leaders: 0 } // 延べ28人日 → 合計10日の公休を減らす
+    p.sections[0]!.demand.weekday = { need: 4 } // 延べ28人日 → 合計10日の公休を減らす
     const tight = run(p).plan!
     expect(errors(p, tight)).toEqual([])
     expect(codes(p, tight)).not.toContain('section-short')
@@ -86,7 +103,7 @@ describe('自動作成', () => {
   it('公休を減らす日数の上限を超えるより、人員不足として残す', () => {
     const p = small({ offTarget: 4, maxOffCut: 1 })
     p.night.need = 0
-    p.sections[0]!.demand.weekday = { need: 4, leaders: 0 }
+    p.sections[0]!.demand.weekday = { need: 4 }
     const { plan } = run(p)
     expect(Math.min(...plan!.map((r) => r.filter(isOff).length))).toBe(3)
     expect(codes(p, plan!)).toContain('section-short')
@@ -113,7 +130,7 @@ describe('自動作成', () => {
     // 当直に入れるのは、部門bを担当できる人とできない人が半々。1名ずつの当直で、できる人を優先すると減らせる
     const p = small({ offTarget: 2 }, 8)
     p.night.minGap = 2
-    p.sections.push({ id: 'b', name: 'B', demand: Object.fromEntries(['weekday', 'saturday', 'sunday', 'holiday'].map((k) => [k, { need: 0, leaders: 0 }])) as never,
+    p.sections.push({ id: 'b', name: 'B', demand: Object.fromEntries(['weekday', 'saturday', 'sunday', 'holiday'].map((k) => [k, { need: 0 }])) as never,
       onCall: { need: { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }, skipLevel: 2 } })
     p.staff.forEach((s, i) => { s.skills.b = i % 2 ? 2 : 0 })
     const { plan } = run(p)
@@ -136,7 +153,7 @@ describe('自動作成', () => {
   it('月末の当直は、翌月の初日の明けまで連勤に数える', () => {
     // 最終日の当直を固定する。上限5日なので、最終日までの連勤は4日以内になる
     const p = small({ offTarget: 1, locks: [{ staffId: 's2', day: 6, sectionId: 'a', night: true, onCall: null }] })
-    p.sections[0]!.demand.weekday = { need: 5, leaders: 0 }
+    p.sections[0]!.demand.weekday = { need: 5 }
     const { plan } = run(p)
     expect(errors(p, plan!)).toEqual([])
     expect(plan![2]!.slice(2).some(isOff)).toBe(true)

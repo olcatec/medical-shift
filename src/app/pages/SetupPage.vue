@@ -37,7 +37,7 @@ const isKind = (s: StepId): s is DayKind => s in KIND_LABEL
 const QUESTION: Record<StepId, string> = {
   facility: 'はじめまして。シフト作成に必要なことを順番にお聞きします。途中でやめても、続きから再開できます。\nまず、施設のタイプを教えてください。部門と人数の目安を用意します。',
   sections: '臨床工学技士が担当する部門はどれですか？ 不要なものは外してください。',
-  weekday: '平日は、各部門に何名必要ですか？ 1人で業務ができる人の人数で、研修中の人は数えません。',
+  weekday: '平日は、各部門に何名必要ですか？ 1人で業務ができる人の人数で、見習いの人は数えません。うち1人は、必ず責任者にします。',
   saturday: '土曜日はどうですか？', sunday: '日曜日はどうですか？', holiday: '祝日はどうですか？',
   night: '当直（泊まり勤務）は毎日何名ですか？',
   nightDay: '平日に当直へ入る人は、その日の日中も勤務しますか？',
@@ -47,7 +47,7 @@ const QUESTION: Record<StepId, string> = {
   consecutive: '連続勤務は何日までにしますか？ 当直明けの日も1日と数えます。',
   offCut: '人手が足りない月は、公休を1人あたり何日まで減らしてよいですか？ それでも足りない分は、人員不足としてお知らせします。',
   staff: 'スタッフの氏名を教えてください。',
-  skills: '最後に、各スタッフの部門ごとの習熟度を教えてください。',
+  skills: '最後に、各スタッフの部門ごとの習熟度を、責任者・単独可・見習いの3段階で教えてください。担当しない部門はそのままで構いません。',
 }
 const problem = computed(() => {
   if (step.value === 'sections' && draft.value.sections.length === 0) return '部門を1つ以上選んでください'
@@ -77,7 +77,7 @@ function edit(s: StepId) {
 const copyWeekday = (kind: DayKind) => answer((s) => ({
   ...s, sections: s.sections.map((k) => ({ ...k, demand: { ...k.demand, [kind]: { ...k.demand.weekday } } })) }))
 const closed = (kind: DayKind) => answer((s) => ({
-  ...s, sections: s.sections.map((k) => ({ ...k, demand: { ...k.demand, [kind]: { need: 0, leaders: 0 } } })) }))
+  ...s, sections: s.sections.map((k) => ({ ...k, demand: { ...k.demand, [kind]: { need: 0 } } })) }))
 const setNight = (change: Partial<Settings['night']>) => answer((s) => ({ ...s, night: { ...s.night, ...change } }))
 const bulk = useTemplateRef<{ save: () => Promise<boolean> }>('bulk')
 async function finishStaff() {

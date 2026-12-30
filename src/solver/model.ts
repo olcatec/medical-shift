@@ -4,16 +4,17 @@ import type { Cell, Plan, Problem } from '../domain/types.ts'
 
 /**
  * 違反1件あたりの重み。優先順位は
- * 上限を超える公休の削減 ＞ 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
+ * 上限を超える公休の削減 ＞ 当直の人数 ＞ 責任者 ＞ 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
  */
 export const WEIGHTS = {
   /** 上限を超えて公休を減らす場合 */
   offCutOver: 5000,
   nightShort: 3000,
+  /** 動いている部門に責任者がいない。人が足りずどうしても置けない日だけ許す */
+  leadShort: 2000,
   sectionShort: 1000,
   onCallShort: 900,
   nightSkillShort: 800,
-  leaderShort: 600,
   /** 公休を減らす1日目の重み。2日目以降は offUnderStep ずつ重くして、特定の人への偏りを防ぐ */
   offUnder: 300,
   offUnderStep: 80,
@@ -34,7 +35,7 @@ export const WEIGHTS = {
   sectionSwitch: 4,
 } as const
 
-/** 研修中のスタッフに、部門ごとに確保したい月あたりの研修日数 */
+/** 見習いのスタッフに、部門ごとに確保したい月あたりの日数 */
 const TRAINING_DAYS = 3
 
 type Term = [col: number, coef: number]
@@ -183,7 +184,7 @@ export function buildModel(p: Problem): Built {
       }
     }
 
-    // 研修機会
+    // 見習いの機会
     for (const k of p.sections) {
       if (s.skills[k.id] !== 1) continue
       row([...work[i]!.map((m): Term => [m.get(k.id)!, 1]), [slack(WEIGHTS.training), 1]], TRAINING_DAYS, Infinity)
@@ -196,11 +197,11 @@ export function buildModel(p: Problem): Built {
         const j = work[i]![d]!.get(k.id)
         return j !== undefined && test(s.skills[k.id]!) ? [[j, 1]] : []
       })
-      const { need, leaders } = k.demand[day.kind]
+      const { need } = k.demand[day.kind]
       const qualified = at((l) => l >= 2), lead = at((l) => l === 3), trainees = at((l) => l === 1)
       row([...qualified, [slack(WEIGHTS.sectionShort), 1],
         [slack(k.absorbsSurplus ? 0 : WEIGHTS.surplus), -1]], need, need)
-      if (leaders > 0) row([...lead, [slack(WEIGHTS.leaderShort), 1]], leaders, Infinity)
+      if (need > 0 && lead.length > 0) row([...lead, [slack(WEIGHTS.leadShort, 1), 1]], 1, Infinity)
       if (trainees.length > 0) row([...trainees, ...lead.map(([j]): Term => [j, -1])], -Infinity, 0)
     }
     const nights = (test: (i: number) => boolean): Term[] => p.staff.flatMap((_, i): Term[] =>
