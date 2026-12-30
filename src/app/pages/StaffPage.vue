@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
 import { hasOnCall } from '../../domain/setup.ts'
+import NameField from '../components/NameField.vue'
 import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
 import { byOrder, useData } from '../useData.ts'
@@ -32,11 +33,6 @@ async function add() {
   name.value = '' // 保存を待つ間に、次の氏名を入力できるようにする
   if (!(await save(() => ({ id: store.newId(), name: added, order: Math.max(0, ...sorted.value.map((s) => s.order)) + 1, active: true })))) name.value ||= added
 }
-async function rename(s: WithId<StaffDoc>, e: Event) {
-  const input = e.target as HTMLInputElement
-  const next = input.value.trim()
-  if (!next || next === s.name || !(await change(s.id, { name: next }))) input.value = s.name
-}
 </script>
 
 <template>
@@ -58,7 +54,7 @@ async function rename(s: WithId<StaffDoc>, e: Event) {
       <details class="mb-3"><summary class="cursor-pointer text-sm">まとめて追加</summary><StaffBulkAdd :staff="staff" /></details>
       <ul class="divide-y divide-slate-100">
         <li v-for="s in sorted" :key="s.id" class="flex items-center gap-3 py-2" :class="{ 'opacity-60': !s.active }">
-          <input class="input flex-1" :value="s.name" :aria-label="`${s.name}の氏名`" maxlength="100" @change="rename(s, $event)" />
+          <NameField :id="s.id" class="flex-1" :name="s.name" :save="change" />
           <button class="btn" :disabled="busy" @click="change(s.id, { active: !s.active })">{{ s.active ? '休止にする' : '再開する' }}</button>
         </li>
       </ul>

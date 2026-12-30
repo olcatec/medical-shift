@@ -132,10 +132,18 @@ try {
     }
   })
   await page.getByLabel('技士 次郎の氏名').waitFor()
-  await page.getByLabel('技士 三朗の氏名').fill('技士 三郎')
-  await page.getByLabel('技士 三朗の氏名').blur()
+  await page.getByLabel('技士 三朗の氏名').waitFor()
+  // 入力の途中で別の保存が終わっても、入力した文字が残る
   await page.getByLabel('技士 次郎の氏名').fill('技士 二郎')
-  await page.getByLabel('技士 次郎の氏名').blur()
+  await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('[aria-label="技士 三朗の氏名"]')!
+    input.value = '技士 三浪'
+    input.dispatchEvent(new Event('change'))
+  })
+  await page.getByLabel('技士 三浪の氏名').waitFor()
+  assert.equal(await page.getByLabel('技士 次郎の氏名').inputValue(), '技士 二郎')
+  await page.getByLabel('技士 三浪の氏名').fill('技士 三郎')
+  await page.getByLabel('技士 三浪の氏名').blur()
   await page.getByLabel('技士 二郎の氏名').waitFor()
   await page.getByLabel('技士 三郎の氏名').waitFor()
 
