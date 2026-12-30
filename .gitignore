@@ -5,3 +5,4 @@ dist/
 .firebase/
 *-debug.log
 dist-e2e/
+.firebaserc

@@ -13,7 +13,7 @@ export type Write = {
 export interface FacilityStore {
   newId(): string
   watch<K extends CollectionName>(
-    collection: K, next: (docs: WithId<Collections[K]>[]) => void, error?: OnError,
+    collection: K, next: (docs: WithId<Collections[K]>[]) => void, error?: OnError, filter?: Partial<Collections[K]>,
   ): Unsubscribe
   watchDoc<K extends CollectionName>(
     collection: K, id: string, next: (doc: WithId<Collections[K]> | null) => void, error?: OnError,

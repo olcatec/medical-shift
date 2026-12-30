@@ -1,6 +1,7 @@
 import {
-  collection, doc, onSnapshot, Timestamp, writeBatch, type DocumentData, type Firestore,
+  collection, doc, onSnapshot, query, Timestamp, where, writeBatch, type DocumentData, type Firestore,
 } from 'firebase/firestore'
+import { plain } from './plain.ts'
 import type { FacilityStore } from './store.ts'
 
 /** FirestoreのTimestampをDateへ直す */
@@ -19,8 +20,8 @@ export function openFirestoreStore(db: Firestore, facilityId: string): FacilityS
   const fail = (e: Error) => console.error(e)
   return {
     newId: () => doc(col('staff')).id,
-    watch: (c, next, error = fail) =>
-      onSnapshot(col(c), (s) => next(s.docs.map((d) => decode(d.id, d.data()))), error),
+    watch: (c, next, error = fail, filter = {}) =>
+      onSnapshot(query(col(c), ...Object.entries(filter).map(([k, v]) => where(k, '==', v))), (s) => next(s.docs.map((d) => decode(d.id, d.data()))), error),
     watchDoc: (c, id, next, error = fail) =>
       onSnapshot(doc(col(c), id), (d) => next(d.exists() ? decode(d.id, d.data()) : null), error),
     async commit(writes) {
@@ -28,7 +29,7 @@ export function openFirestoreStore(db: Firestore, facilityId: string): FacilityS
       for (const w of writes) {
         const ref = doc(col(w.collection), w.id)
         if (w.type === 'delete') batch.delete(ref)
-        else batch.set(ref, w.data)
+        else batch.set(ref, plain(w.data))
       }
       await batch.commit()
     },

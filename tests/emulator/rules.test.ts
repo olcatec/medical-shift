@@ -112,6 +112,8 @@ describe('スタッフの権限', () => {
     await assertSucceeds(save('staff1A', '2027-02', 's1'))
     await assertSucceeds(read('staff1A', 'facilities/A/requests/2027-02_s1'))
     await assertSucceeds(read('staff1A', 'facilities/A/requests/2027-01_s1'))
+    await each([{ 32: 'off' }, { 3: '通院のため' }], (days) =>
+      assertFails(setDoc(doc(as('staff1A'), 'facilities/A/requests/2027-02_s1'), { month: '2027-02', staffId: 's1', days })))
     await assertFails(save('staff1A', '2027-01', 's1')) // 締切後
     await assertFails(save('staff1A', '2027-03', 's1')) // 募集前
     await assertFails(save('staff1A', '2027-02', 's2'))

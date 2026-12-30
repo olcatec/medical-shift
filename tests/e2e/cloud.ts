@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
+import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
 
 const PROJECT = 'demo-medical-shift'
 const FID = 'hospitalA'
@@ -39,13 +40,29 @@ const open = async (name: string) => {
   page.on('pageerror', (e) => failures.push(`${name}: ${e.message}`))
   return page
 }
-const admin = await open('admin'), staff = await open('staff')
+const admin = await open('admin'), staff = await open('staff'), oidc = await open('oidc')
+const month = addMonths(thisMonth(), 1)
+
+/** OIDCの設定がある環境でだけボタンが出て、ログインできる */
+async function oidcLogin() {
+  await oidc.route('**/config.json', (r) => r.fulfill({ json: { oidc: { providerId: 'oidc.example', label: 'テストID' } } }))
+  await oidc.goto(URL_)
+  const [popup] = await Promise.all([oidc.waitForEvent('popup'), oidc.getByRole('button', { name: 'テストIDで続ける' }).click()])
+  await popup.getByRole('button', { name: /Add new account/ }).click()
+  await popup.getByRole('button', { name: /Auto-generate/ }).click()
+  await popup.getByRole('button', { name: /Sign in with/ }).click()
+  await oidc.getByText('まだ病院に参加していません').waitFor()
+}
 try {
   await seed(`facilities/${FID}`, { name: { stringValue: 'テスト病院' }, suspended: { booleanValue: false } })
   await seed(`ownerInvites/${FID}`, { email: { stringValue: 'owner@example.com' }, facilityName: { stringValue: 'テスト病院' } })
 
+  const oidcDone = oidcLogin()
+  oidcDone.catch(() => {}) // 失敗は最後の await で報告する
+
   // 最初の管理者: メール確認が済むまでは管理者になれない
   await admin.goto(URL_)
+  assert.equal(await admin.getByRole('button', { name: 'テストIDで続ける' }).count(), 0)
   await signUp(admin, 'owner@example.com')
   await admin.getByText('まだ病院に参加していません').waitFor()
   assert.equal(await admin.getByRole('button', { name: '管理者として始める' }).count(), 0)
@@ -81,12 +98,46 @@ try {
   await request.getByRole('button', { name: '承認' }).click()
   await staff.getByText('参加しました').waitFor()
   await staff.getByRole('button', { name: '開く' }).click()
-  await staff.getByText('休暇希望の入力とシフトの閲覧は準備中です').waitFor()
-  assert.equal(await staff.getByRole('navigation').getByRole('link').count(), 0)
+  await staff.getByText('現在、募集中の月はありません').waitFor()
+  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['自分の希望'])
+
+  // 募集を始めると、スタッフの画面に出る
+  await admin.getByRole('link', { name: '休暇希望' }).click()
+  await admin.getByRole('button', { name: '募集を始める' }).click()
+  assert.match(await admin.getByLabel('案内文').innerText(), new RegExp(`/my-requests/${month}`))
+  await staff.getByRole('main').getByRole('link').first().click()
+
+  // 提出するまでは管理者に見えない
+  await staff.getByRole('button', { name: '5日: なし', exact: true }).click()
+  await staff.getByRole('button', { name: '6日: なし', exact: true }).click()
+  await staff.getByRole('button', { name: '6日: 休み必須', exact: true }).click()
+  await staff.getByText('未提出の変更があります').waitFor()
+  await admin.getByText('未入力 2名').waitFor()
+  await staff.getByRole('button', { name: '提出' }).click()
+  await staff.getByText('提出済みです').waitFor()
+  await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).waitFor()
+  await admin.getByRole('button', { name: '技士 花子 6日: できれば休み' }).waitFor()
+  await admin.getByText('未入力 1名: 技士 太郎').waitFor()
+  if (shots) {
+    await staff.setViewportSize({ width: 390, height: 800 })
+    await staff.screenshot({ path: `${shots}/my-requests.png`, fullPage: true })
+    await admin.screenshot({ path: `${shots}/requests.png`, fullPage: true })
+    await staff.setViewportSize({ width: 1280, height: 720 })
+  }
+
+  // 締め切ると変更できない。管理者は代理で変更できる
+  await admin.getByLabel('希望の締切').fill('2020-01-01')
+  await admin.getByRole('button', { name: '変更を保存' }).click()
+  await staff.getByText('締め切りました').waitFor()
+  assert.ok(await staff.getByRole('button', { name: '5日: 休み必須', exact: true }).isDisabled())
+  await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).click()
+  await staff.getByRole('button', { name: '5日: できれば休み', exact: true }).waitFor()
+
   await staff.goto(`${URL_}/members`)
   await staff.getByText('このページを開く権限がありません').waitFor()
 
   // 権限の変更は、相手の画面にすぐ反映される
+  await admin.getByRole('link', { name: 'メンバーと招待' }).click()
   const row = admin.getByRole('region', { name: 'メンバー' }).locator('div', { hasText: 'hanako@example.com' })
   await row.getByLabel('権限').selectOption('scheduler')
   await staff.getByRole('navigation').getByRole('link', { name: 'スタッフ' }).click()
@@ -102,6 +153,7 @@ try {
   await seed(`facilities/${FID}`, { name: { stringValue: 'テスト病院' }, suspended: { booleanValue: true } })
   await admin.goto(`${URL_}/staff`)
   await admin.getByText('この病院の利用は停止されています').waitFor()
+  await oidcDone
   assert.deepEqual(failures, [])
   console.log('cloud: ok')
 } catch (e) {
@@ -109,7 +161,7 @@ try {
     await admin.screenshot({ path: `${shots}/fail-admin.png` })
     await staff.screenshot({ path: `${shots}/fail-staff.png` })
   }
-  console.error('admin:', await admin.locator('body').innerText(), '\nstaff:', await staff.locator('body').innerText(), failures)
+  console.error('admin:', await admin.locator('body').innerText(), '\nstaff:', await staff.locator('body').innerText(), failures, '\noidc:', await oidc.locator('body').innerText())
   throw e
 } finally {
   await browser.close()

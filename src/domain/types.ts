@@ -35,7 +35,7 @@ export interface NightRule {
   need: number
   /** true: 平日は日勤に続けて当直に入る。false: 当直日の日中は勤務しない */
   includesDay: boolean
-  /** 当直から次の当直まで最低何日あけるか（3 = 1日の次は4日以降） */
+  /** 次の当直は最短で何日後か（3 = 1日の次は4日以降） */
   minGap: number
   /** 当直者のうち、指定部門のレベルを満たす人が何名必要か */
   skills: { sectionId: string; minLevel: Level; count: number }[]

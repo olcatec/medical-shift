@@ -7,6 +7,7 @@ const MESSAGES: Record<string, string> = {
   'auth/weak-password': 'パスワードが短すぎるか、単純すぎます',
   'auth/invalid-email': 'メールアドレスの形式が正しくありません',
   'auth/too-many-requests': '試行回数が多すぎます。しばらく待ってからやり直してください',
+  'auth/account-exists-with-different-credential': 'このメールアドレスは、別のログイン方法で登録されています。以前の方法でログインしてください',
   'auth/popup-blocked': 'ブラウザがログイン画面を止めました。ポップアップを許可してください',
   'auth/network-request-failed': '通信できません。接続を確認してください',
   'permission-denied': 'この操作をする権限がありません',

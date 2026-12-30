@@ -37,6 +37,14 @@ export function storeContract(open: () => Promise<FacilityStore>) {
     expect(await until((n) => s.watchDoc('drafts', '2027-01', n), (v) => v !== null)).toEqual({ id: '2027-01', ...draft })
   })
 
+  it('条件に合う文書だけを監視する', async () => {
+    const s = await open()
+    const set = (month: string) => ({ type: 'set' as const, collection: 'requests' as const, id: `${month}_a`, data: { month, staffId: 'a', days: {} } })
+    await s.commit([set('2027-01'), set('2027-02')])
+    const v = await until<{ id: string }[]>((n) => s.watch('requests', n, undefined, { month: '2027-02' }), (x) => x.length > 0)
+    expect(v.map((x) => x.id)).toEqual(['2027-02_a'])
+  })
+
   it('複数の変更と削除をまとめて反映する', async () => {
     const s = await open()
     await s.commit([

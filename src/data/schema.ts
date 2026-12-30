@@ -1,4 +1,5 @@
-import type { Affinity, Level, NightRule, Plan, Request, Section } from '../domain/types.ts'
+import type { Settings } from '../domain/setup.ts'
+import type { Affinity, Level, Plan, Request } from '../domain/types.ts'
 
 export type Role = 'admin' | 'scheduler' | 'staff'
 
@@ -7,9 +8,9 @@ export interface StaffDoc { name: string; order: number; active: boolean }
 export interface SkillDoc { levels: Record<string, Level>; canNight: boolean; keepSection: boolean }
 export type AffinityDoc = Affinity
 /** IDは 'main' のみ */
-export interface SettingsDoc { sections: Section[]; night: NightRule; maxConsecutive: number }
-/** IDは月（2027-01）。deadline を過ぎるとスタッフは希望を変更できない */
-export interface PeriodDoc { deadline: Date; offTarget: number }
+export type SettingsDoc = Settings
+/** IDは月（2027-01）。deadline を過ぎるとスタッフは希望を変更できない。PC版は募集をしないので null */
+export interface PeriodDoc { deadline: Date | null; offTarget: number }
 /** IDは「月_スタッフID」。days のキーは日（1〜31） */
 export interface RequestDoc { month: string; staffId: string; days: Record<string, Request['type']> }
 /** IDは月。Firestoreは配列の入れ子を保存できないため、スタッフIDごとに持つ */

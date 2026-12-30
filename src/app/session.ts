@@ -6,7 +6,7 @@ import { openLocalStore } from '../data/local.ts'
 import type { FacilityDoc, Role } from '../data/schema.ts'
 import type { FacilityStore } from '../data/store.ts'
 import { desktop } from './desktop.ts'
-import { connectFirebase } from './firebase.ts'
+import { connectFirebase, loadConfig, type AppConfig } from './firebase.ts'
 
 export interface Current {
   /** PC版では null */
@@ -29,7 +29,7 @@ export const session = shallowReactive({
 export const isPlanner = computed(() => session.current?.role === 'admin' || session.current?.role === 'scheduler')
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
 
-let cloud: { auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null
+let cloud: { config: AppConfig; auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null
 /** Firebase版だけで使う機能。PC版で呼ぶのは誤り */
 export function useCloud() {
   if (!cloud) throw new Error('この機能はFirebase版でのみ使えます')
@@ -46,8 +46,8 @@ export async function startSession() {
       session.phase = 'signed-in'
       return
     }
-    const { auth, db } = await connectFirebase()
-    cloud = { auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid) }
+    const [{ auth, db }, config] = await Promise.all([connectFirebase(), loadConfig()])
+    cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid) }
     let stop = () => {}
     onAuthStateChanged(auth, (user) => {
       stop()

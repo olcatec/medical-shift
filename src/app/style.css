@@ -9,3 +9,8 @@
   .error { @apply text-sm text-red-700; }
   .note { @apply text-sm text-slate-600; }
 }
+
+@layer components {
+  .bubble-ask { @apply max-w-2xl self-start whitespace-pre-line rounded-lg rounded-tl-none bg-teal-50 px-4 py-3; }
+  .bubble-answer { @apply max-w-2xl self-end rounded-lg rounded-tr-none border border-slate-200 bg-white px-4 py-3; }
+}

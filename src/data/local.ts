@@ -1,3 +1,4 @@
+import { plain } from './plain.ts'
 import { COLLECTIONS, type CollectionName } from './schema.ts'
 import type { FacilityStore, Unsubscribe } from './store.ts'
 
@@ -47,8 +48,10 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
 
   return {
     newId: () => crypto.randomUUID().replaceAll('-', '').slice(0, 20),
-    watch: (c, next) => listen(c, () =>
-      next(Object.keys(data[c]).sort().map((id) => read(c, id)) as never)),
+    watch: (c, next, _, filter) => listen(c, () => {
+      const matches = (doc: object | null) => Object.entries(filter ?? {}).every(([k, v]) => (doc as Record<string, unknown>)[k] === v)
+      next(Object.keys(data[c]).sort().map((id) => read(c, id)).filter(matches) as never)
+    }),
     watchDoc: (c, id, next) => listen(c, () => next(read(c, id) as never)),
     commit(writes) {
       const job = queue.then(async () => {
@@ -69,14 +72,4 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
       return job
     },
   }
-}
-
-/** Vueのリアクティブなオブジェクトも、ただのデータとして複製する */
-function plain<T>(v: T): T {
-  if (v instanceof Date) return new Date(v) as T
-  if (Array.isArray(v)) return v.map(plain) as T
-  if (v && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, plain(x)])) as T
-  }
-  return v
 }

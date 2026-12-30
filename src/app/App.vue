@@ -17,8 +17,12 @@ const allowed = computed(() =>
       <RouterLink to="/" class="font-bold text-teal-800">シフト作成</RouterLink>
       <template v-if="session.current && !session.current.facility.suspended">
         <span v-if="session.current.facility.name">{{ session.current.facility.name }}</span>
-        <nav class="flex gap-4 text-sm">
+        <nav class="flex flex-wrap gap-4 text-sm">
+          <RouterLink v-if="session.current.staffId" to="/my-requests" active-class="font-bold">自分の希望</RouterLink>
+          <RouterLink v-if="isPlanner" to="/requests" active-class="font-bold">休暇希望</RouterLink>
           <RouterLink v-if="isPlanner" to="/staff" active-class="font-bold">スタッフ</RouterLink>
+          <RouterLink v-if="isPlanner" to="/affinities" active-class="font-bold">相性</RouterLink>
+          <RouterLink v-if="isPlanner" to="/settings" active-class="font-bold">設定</RouterLink>
           <RouterLink v-if="isAdmin" to="/members" active-class="font-bold">メンバーと招待</RouterLink>
         </nav>
       </template>
@@ -28,7 +32,7 @@ const allowed = computed(() =>
         <button class="btn" @click="signOut(useCloud().auth)">ログアウト</button>
       </div>
     </header>
-    <main class="mx-auto max-w-5xl p-4">
+    <main class="mx-auto max-w-7xl p-4">
       <RouterView v-if="route.meta.public" />
       <p v-else-if="session.phase === 'loading'" class="note">読み込み中…</p>
       <p v-else-if="session.phase === 'failed'" class="error" role="alert">開けませんでした: {{ session.error }}</p>
