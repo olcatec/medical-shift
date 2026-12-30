@@ -86,6 +86,16 @@ app.whenReady().then(async () => {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // 画面は保存を待たずに変更を表示するため、書き終わってから閉じる。画面が応答しないときは5秒で閉じる
+  let saved = false
+  window.on('close', (e) => {
+    if (saved) return
+    e.preventDefault()
+    const close = () => { if (saved) return; saved = true; clearTimeout(timer); if (!window.isDestroyed()) window.close() }
+    const timer = setTimeout(close, 5000)
+    ipcMain.once('app:saved', close)
+    window.webContents.send('app:closing')
+  })
   window.loadURL('app://local/')
 
   autoUpdate = await readFile(preferences, 'utf8').then((t) => JSON.parse(t).autoUpdate !== false, () => true)
