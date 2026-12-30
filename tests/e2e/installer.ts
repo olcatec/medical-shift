@@ -96,7 +96,7 @@ try {
   await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
   const mcp = new Client({ name: 'e2e', version: '1' }, { versionNegotiation: { mode: 'auto' } })
   await mcp.connect(new StdioClientTransport({ command: exe, args: ['--mcp'], stderr: 'inherit' }))
-  assert.match(JSON.stringify(await mcp.callTool({ name: 'list_staff', arguments: {} })), /更新前の人/)
+  assert.match(JSON.stringify(await mcp.callTool({ name: 'get_requests', arguments: { month: '2030-01' } })), /更新前の人/)
   await mcp.close()
   await browser.close().catch(() => {})
   if (running()) execFileSync('taskkill', ['/F', '/IM', 'medical-shift.exe'])
