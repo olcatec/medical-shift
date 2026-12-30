@@ -138,6 +138,33 @@ describe('自動作成', () => {
     expect(plan!.flat().filter((c) => c.onCall).length).toBeLessThan(4)
   })
 
+  const everyday = { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }
+  it.each(['off', 'offWish'] as const)('休み希望の前日には、不足しても当直とオンコールを入れない（%s）', (type) => {
+    const p = small({}, 8)
+    p.sections[0]!.onCall = { need: everyday, skipLevel: null }
+    p.requests = p.staff.map((s) => ({ staffId: s.id, day: 3, type }))
+    if (type === 'off') p.requests = p.requests.slice(0, 7) // 残る1人は、当直とオンコールを兼ねられない
+    const { plan } = run(p)
+    expect(codes(p, plan!)).not.toContain('before-off')
+    const duty = plan!.filter((r) => r[2]!.night || r[2]!.onCall).length
+    expect(duty).toBe(type === 'off' ? 1 : 0)
+  })
+
+  it('免除を希望した日は、ほかに入れる人がいれば当直とオンコールを入れない', () => {
+    const p = small({}, 8)
+    p.sections[0]!.onCall = { need: everyday, skipLevel: null }
+    p.requests = [0, 1, 2, 3].flatMap((i) => p.days.map((_, day) => ({ staffId: `s${i}`, day, type: 'noNight' as const })))
+    const { plan } = run(p)
+    expect(errors(p, plan!)).toEqual([])
+    for (const c of ['no-night', 'night-short', 'oncall-short']) expect(codes(p, plan!)).not.toContain(c)
+
+    // 全員が免除を希望した日は、必要人数を優先して知らせる
+    p.requests = p.staff.map((s) => ({ staffId: s.id, day: 3, type: 'noNight' as const }))
+    const all = codes(p, run(p).plan!)
+    expect(all.filter((c) => c === 'no-night')).toHaveLength(2)
+    for (const c of ['night-short', 'oncall-short']) expect(all).not.toContain(c)
+  })
+
   it('固定したセルと前月からの引き継ぎを守る', () => {
     const p = small({
       locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: true, onCall: null }],

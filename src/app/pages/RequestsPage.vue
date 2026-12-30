@@ -37,7 +37,7 @@ const savePeriod = () => run(() => store.commit([{ type: 'set', collection: 'per
 const isOpen = computed(() => !!period.value?.deadline && period.value.deadline > new Date())
 
 const message = computed(() => period.value?.deadline
-  ? `${monthLabel(month.value)}の休暇希望を入力してください。\n締切: ${period.value.deadline.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })}\n${location.origin}/my-requests/${month.value}`
+  ? `${monthLabel(month.value)}の希望（休み、当直・オンコールの免除など）を入力してください。\n締切: ${period.value.deadline.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })}\n${location.origin}/my-requests/${month.value}`
   : '')
 const copied = ref(false)
 watch(message, () => { copied.value = false })
@@ -81,7 +81,7 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
 
     <section class="card" aria-label="希望の一覧">
       <p class="note mb-1">欄をタップすると、なし →
-        <template v-for="(l, k) in REQUEST_LABEL" :key="k">{{ REQUEST_MARK[k] }} {{ l }} → </template>なし の順に変わります。変更は自動で保存されます。</p>
+        <template v-for="(l, k) in REQUEST_LABEL" :key="k">{{ REQUEST_MARK[k] }} {{ l }} → </template>なし の順に変わります。変更は自動で保存されます。休み希望（×と△）の前日には、当直もオンコールも入りません。</p>
       <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
       <div class="overflow-x-auto">
         <table class="border-collapse text-sm">

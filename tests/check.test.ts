@@ -107,6 +107,28 @@ describe('オンコールの検算', () => {
   })
 })
 
+describe('夜の当番と希望の検算', () => {
+  const found = (type: 'off' | 'offWish' | 'noNight', day: number, onCall = false) => {
+    const p = small({ requests: [{ staffId: 's0', day, type }] }, 3)
+    const q = structuredClone(plan(onCall ? '日日日休休休休' : '日日当明休休休', '休休休休休休休', '休休休休休休休'))
+    if (onCall) q[0]![2] = { ...q[0]![2]!, onCall: 'a' }
+    return check(p, q).filter((i) => ['before-off', 'no-night'].includes(i.code)).map((i) => [i.code, i.severity, i.day])
+  }
+  it.each(['off', 'offWish'] as const)('休み希望の前日の当直とオンコールは違反にする（%s）', (type) => {
+    for (const onCall of [false, true]) {
+      expect(found(type, 3, onCall)).toEqual([['before-off', 'error', 2]])
+      expect(found(type, 4, onCall)).toEqual([])
+      expect(found(type, 0, onCall)).toEqual([])
+    }
+  })
+  it('免除を希望した日の当直とオンコールは警告する', () => {
+    for (const onCall of [false, true]) {
+      expect(found('noNight', 2, onCall)).toEqual([['no-night', 'warn', 2]])
+      expect(found('noNight', 1, onCall)).toEqual([])
+    }
+  })
+})
+
 describe('矛盾の事前検出', () => {
   it.each<[string, Partial<Problem>, string]>([
     ['初日が明けの人の必須の休み', {

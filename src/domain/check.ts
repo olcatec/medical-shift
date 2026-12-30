@@ -1,14 +1,15 @@
 import { weeksOf } from './calendar.ts'
+import { hasDuty, wantsOff } from './requests.ts'
 import type { Cell, Plan, Problem, Section, Staff } from './types.ts'
 
 export interface Issue {
   /** error: 必ず守る条件の違反 / warn: 避けられなかった条件 */
   severity: 'error' | 'warn'
   code:
-    | 'required-off' | 'unskilled' | 'after-night' | 'consecutive' | 'night-gap'
+    | 'required-off' | 'before-off' | 'unskilled' | 'after-night' | 'consecutive' | 'night-gap'
     | 'night-ineligible' | 'trainee-alone' | 'lock' | 'cell'
     | 'section-short' | 'lead-short' | 'lead-none' | 'night-short' | 'night-skill-short'
-    | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish'
+    | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish' | 'no-night'
     | 'section-switch' | 'off-cut-over' | 'oncall-short' | 'oncall-invalid'
   day: number | null
   staffIds: string[]
@@ -115,6 +116,8 @@ export function check(p: Problem, plan: Plan): Issue[] {
     if (r.type === 'off' && (!off || cell(r.staffId, r.day).onCall !== null)) add('error', 'required-off', r.day, [r.staffId])
     if (r.type === 'offWish' && !off) add('warn', 'off-wish', r.day, [r.staffId])
     if (r.type === 'workWish' && off) add('warn', 'work-wish', r.day, [r.staffId])
+    if (r.type === 'noNight' && hasDuty(cell(r.staffId, r.day))) add('warn', 'no-night', r.day, [r.staffId])
+    if (wantsOff(r.type) && r.day > 0 && hasDuty(cell(r.staffId, r.day - 1))) add('error', 'before-off', r.day - 1, [r.staffId])
   }
   for (const l of p.locks) {
     const c = cell(l.staffId, l.day)

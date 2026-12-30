@@ -53,6 +53,7 @@ export function describeIssue(i: Issue, p: Problem): string {
   const section = p.sections.find((k) => k.id === i.sectionId)?.name ?? '（削除した部門）'
   const text: Record<Issue['code'], () => string> = {
     'required-off': () => `${who}の「休み必須」に勤務またはオンコールが入っています`,
+    'before-off': () => `${who}は翌日が休み希望ですが、当直かオンコールが入っています`,
     unskilled: () => `${who}は${section}を担当しない設定です`,
     'after-night': () => `${who}の当直明けに予定が入っています`,
     consecutive: () => `${who}の連続勤務が${p.maxConsecutive}日を超えています`,
@@ -74,6 +75,7 @@ export function describeIssue(i: Issue, p: Problem): string {
     'off-cut-over': () => `${who}の公休が${i.amount}日少なく、上限の${p.maxOffCut}日を超えています`,
     'off-wish': () => `${who}の「できれば休み」がかないません`,
     'work-wish': () => `${who}の勤務希望がかないません`,
+    'no-night': () => `${who}の「当直・オンコール免除」がかないません`,
     'section-switch': () => `${who}の担当部門が、この週に${i.amount + 1}つあります`,
   }
   return text[i.code]()

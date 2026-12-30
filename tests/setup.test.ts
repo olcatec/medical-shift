@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addMonths, dayKind, daysOfMonth, holidaysOf } from '../src/domain/calendar.ts'
-import { cycleRequest, pairId } from '../src/domain/requests.ts'
+import { cycleRequest, pairId, toggleNoNight } from '../src/domain/requests.ts'
 import { applyPreset, defaultSettings, pathOf, stepAfter, withSections, type Settings } from '../src/domain/setup.ts'
 
 describe('祝日', () => {
@@ -53,8 +53,13 @@ describe('初期設定の流れ', () => {
 describe('希望と相性', () => {
   it('タップで希望が一巡する', () => {
     let days = {}
-    const seen = Array.from({ length: 4 }, () => { days = cycleRequest(days, 3); return { ...days } })
-    expect(seen).toEqual([{ 3: 'off' }, { 3: 'offWish' }, { 3: 'workWish' }, {}])
+    const seen = Array.from({ length: 5 }, () => { days = cycleRequest(days, 3); return { ...days } })
+    expect(seen).toEqual([{ 3: 'off' }, { 3: 'offWish' }, { 3: 'workWish' }, { 3: 'noNight' }, {}])
+  })
+  it('空いている日をまとめて免除にし、もう一度押すと免除だけを外す', () => {
+    const all = toggleNoNight({ 2: 'off' }, 3)
+    expect(all).toEqual({ 1: 'noNight', 2: 'off', 3: 'noNight' })
+    expect(toggleNoNight(all, 3)).toEqual({ 2: 'off' })
   })
   it('相性の組は向きを区別しない', () => expect(pairId('b', 'a')).toBe(pairId('a', 'b')))
 })

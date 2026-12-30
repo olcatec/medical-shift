@@ -79,6 +79,18 @@ export function demoProblem(o: DemoOptions = {}): Problem {
     if (rand() < 0.2) add('workWish', 1)
   }
 
+  // 当直・オンコールの免除を、6名が3日ずつ希望する
+  const free = rng(seed + 1000)
+  for (let i = 2; i < 26; i += 4) {
+    const id = `s${i + 1}`, used = new Set(requests.filter((r) => r.staffId === id).map((r) => r.day))
+    for (let n = 0; n < 3;) {
+      const day = Math.floor(free() * days.length)
+      if (used.has(day)) continue
+      used.add(day); n++
+      requests.push({ staffId: id, day, type: 'noNight' })
+    }
+  }
+
   const affinities: Affinity[] = []
   while (affinities.length < 10) {
     const a = `s${pick(26) + 1}`, b = `s${pick(26) + 1}`

@@ -139,6 +139,11 @@ try {
   await staff.getByRole('button', { name: '5日: なし', exact: true }).click()
   await staff.getByRole('button', { name: '6日: なし', exact: true }).click()
   await staff.getByRole('button', { name: '6日: 休み必須', exact: true }).click()
+  // 当直・オンコールの免除。まとめて入れても、休みの希望は変わらない
+  await staff.getByRole('button', { name: '空いている日をすべて「免」にする' }).click()
+  await staff.getByRole('button', { name: '7日: 当直・オンコール免除', exact: true }).waitFor()
+  await staff.getByRole('button', { name: '「免」をすべて外す' }).click()
+  for (const type of ['なし', '休み必須', 'できれば休み', '勤務希望']) await staff.getByRole('button', { name: `12日: ${type}`, exact: true }).click()
   await staff.getByText('未提出の変更があります').waitFor()
   await admin.getByText('未入力 2名').waitFor()
   // 通信できない間は、提出済みと表示しない
@@ -152,6 +157,7 @@ try {
   await staff.getByText('変更をまだ送信できていません').waitFor({ state: 'detached' })
   await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).waitFor()
   await admin.getByRole('button', { name: '技士 花子 6日: できれば休み' }).waitFor()
+  await admin.getByRole('button', { name: '技士 花子 12日: 当直・オンコール免除' }).waitFor()
   await admin.getByText('未入力 1名: 技士 太郎').waitFor()
   if (shots) {
     await staff.setViewportSize({ width: 390, height: 800 })
