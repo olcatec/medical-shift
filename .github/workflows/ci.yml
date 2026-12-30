@@ -30,6 +30,17 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: npm run test:emulator
+  function:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm run build:functions
+      - run: npm run test:function
   electron:
     runs-on: windows-latest
     timeout-minutes: 20

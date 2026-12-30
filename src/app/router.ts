@@ -25,6 +25,8 @@ export const router = createRouter({
     { path: '/staff', component: () => import('./pages/StaffPage.vue'), meta: { needs: 'planner' } },
     { path: '/members', component: () => import('./pages/MembersPage.vue'), meta: { needs: 'admin' } },
     { path: '/data', component: () => import('./pages/DataPage.vue'), meta: { needs: 'keeper' } },
+    { path: '/ai', component: () => import('./pages/AiPage.vue') },
+    { path: '/connect', component: () => import('./pages/ConnectPage.vue') },
     { path: '/join/:facilityId/:code', component: () => import('./pages/JoinPage.vue'), props: true, meta: { outside: true } },
     { path: '/demo', component: () => import('./pages/DemoPage.vue'), meta: { public: true } },
     { path: '/:rest(.*)*', redirect: '/' },

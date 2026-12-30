@@ -4,6 +4,12 @@ import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
 import { readFile } from 'node:fs/promises'
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { createHash } from 'node:crypto'
+import { initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
+import { getFirestore } from 'firebase-admin/firestore'
+import { createCloudHandler } from '../../src/mcp/cloud.ts'
+import { openAs } from '../../src/mcp/openAs.ts'
 import { registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
@@ -66,6 +72,26 @@ async function oidcLogin() {
   await popup.getByRole('button', { name: /Sign in with/ }).click()
   await oidc.getByText('まだ病院に参加していません').waitFor()
 }
+/** AIとの接続口。本番では Cloud Functions で動くものを、このプロセスで動かす */
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:18180'
+process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:19199'
+const AI = 'https://claude.ai/client.json', CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
+const firebase = initializeApp({ projectId: PROJECT }), auth = getAuth(firebase)
+const handle = createCloudHandler({
+  origin: URL_, version: 'e2e', db: getFirestore(firebase), clientHosts: ['claude.ai'], verifyIdToken: (t) => auth.verifyIdToken(t),
+  fetch: (async () => Response.json({ client_id: AI, redirect_uris: [CALLBACK] })) as typeof fetch,
+  openAs: async (uid) => openAs({ projectId: PROJECT, apiKey: 'demo' }, await auth.createCustomToken(uid), { auth: '127.0.0.1:19199', firestore: '127.0.0.1:18180' }),
+  solve: async () => { throw new Error('not used') },
+})
+for (const page of [admin, staff]) {
+  await page.route('**/config.json', (r) => r.fulfill({ json: { mcp: true } }))
+  await page.route('**/oauth/**', async (r) => {
+    const q = r.request(), res = await handle(new Request(q.url(), { method: q.method(), headers: await q.allHeaders(), body: q.postData() }))
+    await r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
+  })
+  await page.route(`${CALLBACK}**`, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: 'AIの画面' }))
+}
+
 try {
   // 導入コマンドと同じ処理で登録する
   const FID = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, 'テスト病院', 'owner@example.com')
@@ -239,6 +265,38 @@ try {
   assert.equal(await dialog.count(), 0)
 
   // 権限の変更は、相手の画面にすぐ反映される
+
+  // AIとの接続: 管理者が許可するまで、スタッフには出ない。許可すると、本人の権限でつながる
+  const verifier = 'v'.repeat(43)
+  const connectUrl = `${URL_}/connect?${new URLSearchParams({ response_type: 'code', client_id: AI, redirect_uri: CALLBACK, state: 's', resource: `${URL_}/mcp`,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
+  assert.equal(await staff.getByRole('link', { name: 'AIとの接続' }).count(), 0)
+  await staff.goto(connectUrl)
+  await staff.getByRole('button', { name: '許可する' }).click()
+  await staff.getByText('この病院では、AIとの接続が許可されていません').waitFor()
+  await admin.getByRole('link', { name: 'AIとの接続' }).click()
+  await admin.getByLabel('この病院のメンバー全員に、AIとの接続を許可する').check()
+  await admin.getByLabel('接続先のURL').waitFor()
+  if (shots) await admin.screenshot({ path: `${shots}/ai-cloud.png`, fullPage: true })
+  await staff.goto(connectUrl)
+  await staff.getByText('claude.ai が、テスト病院のシフトに').waitFor()
+  assert.equal(await staff.getByText('シフトの下書きを作り').count(), 0)
+  if (shots) await staff.screenshot({ path: `${shots}/connect.png`, fullPage: true })
+  await staff.getByRole('button', { name: '許可する' }).click()
+  await staff.getByText('AIの画面').waitFor()
+  const code = new URL(staff.url()).searchParams.get('code')!
+  const tokens = await (await handle(new Request(`${URL_}/oauth/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: AI, redirect_uri: CALLBACK }) }))).json() as { access_token: string }
+  const ask = async () => (await handle(new Request(`${URL_}/mcp`, { method: 'POST',
+    headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_schedule', arguments: { month, whose: 'me' } } }) }))).text()
+  assert.match(await ask(), /技士 花子/)
+  await staff.goto(`${URL_}/ai`)
+  await staff.getByRole('region', { name: '接続中のAI' }).getByRole('button', { name: '取り消す' }).click()
+  await staff.getByText('ありません。').waitFor()
+  assert.match(await ask(), /invalid_token/)
+  await staff.goto(`${URL_}/shifts/${month}`)
+
   await admin.getByRole('link', { name: 'メンバーと招待' }).click()
   const row = admin.getByRole('region', { name: 'メンバー' }).locator('div', { hasText: 'hanako@example.com' })
   await row.getByLabel('権限').selectOption('scheduler')

@@ -16,7 +16,7 @@ const files = await build({
     directories: { output },
     compression: compression as 'store' | 'normal',
     // 画面のライブラリは dist にまとめてあり、本体は外部のライブラリを使わない
-    files: ['dist/**', 'electron/**', 'package.json', 'LICENSE', '!node_modules/**'],
+    files: ['dist/**', 'dist-mcp/**', 'electron/**', 'package.json', 'LICENSE', '!node_modules/**'],
     extraMetadata: { update: url ? { url, publicKey } : {}, ...(version ? { version } : {}) },
     electronLanguages: ['ja', 'en-US'],
     npmRebuild: false,

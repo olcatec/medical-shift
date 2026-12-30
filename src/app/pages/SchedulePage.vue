@@ -28,6 +28,7 @@ const staff = collection('staff')
 const skills = collection('skills')
 const affinities = collection('affinities')
 const requests = collection('requests', () => ({ month: month.value }))
+const nextRequests = collection('requests', () => ({ month: addMonths(month.value, 1) }))
 const settings = watchDocument('settings', 'main')
 const period = watchDocument('periods', month)
 const draft = watchDocument('drafts', month)
@@ -35,12 +36,12 @@ const published = watchDocument('schedules', month)
 const beforePublished = watchDocument('schedules', before)
 const beforeDraft = watchDocument('drafts', before)
 
-const loading = computed(() => [staff, skills, affinities, requests, settings, period, draft, published, beforePublished, beforeDraft]
+const loading = computed(() => [staff, skills, affinities, requests, nextRequests, settings, period, draft, published, beforePublished, beforeDraft]
   .some((x) => x.value === undefined))
 const previous = computed(() => beforePublished.value?.rows ?? beforeDraft.value?.rows ?? null)
 const problem = computed(() => loading.value || !settings.value ? null : buildProblem({
   month: month.value, staff: staff.value!, skills: skills.value!, settings: settings.value, affinities: affinities.value!,
-  period: period.value!, requests: requests.value!, previous: previous.value, rows: draft.value?.rows ?? {}, locks: draft.value?.locks ?? {},
+  period: period.value!, requests: requests.value!, nextRequests: nextRequests.value!, previous: previous.value, rows: draft.value?.rows ?? {}, locks: draft.value?.locks ?? {},
   keepInactive: month.value <= thisMonth(),
 }))
 const plan = computed(() => (problem.value && draft.value ? planOf(problem.value, draft.value.rows) : null))
@@ -76,11 +77,13 @@ async function createDraft() {
   conflicts.value = findConflicts(p).map((c) => describeConflict(c, p))
   if (conflicts.value.length) return
   if (p.staff.length === 0) throw new Error('スタッフを登録してください')
-  const locks = draft.value?.locks ?? {}
+  const locks = draft.value?.locks ?? {}, started = draft.value?.updatedAt.getTime()
   const result = await auto.run(p)
   if (!result || target !== month.value) return
   if (result.status === 'infeasible') throw new Error('必ず守る条件どうしが矛盾しているため、作成できません。固定した予定と「休み必須」を見直してください')
   if (!result.plan) throw new Error('時間内に案を作れませんでした。固定した予定を減らして、もう一度お試しください')
+  // 計算している間に、AIやほかの人が直していたら、その変更を消さない
+  if (draft.value?.updatedAt.getTime() !== started) throw new Error('作成している間に下書きが変更されたため、結果を保存しませんでした。もう一度作成してください')
   await saveDraft(rowsOf(p, result.plan), locks)
   const broken = check(p, result.plan).filter((i) => i.severity === 'error').length
   notice.value = broken ? `作成しましたが、必ず守る条件を満たせない点が${broken}件あります。下の「確認が必要な点」を見てください`

@@ -11,6 +11,8 @@ const useEmulator = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATOR ===
 export interface AppConfig {
   /** 指定すると、OIDCでのログインボタンを出す。providerId はFirebaseに登録した 'oidc.…' */
   oidc?: { providerId: string; label: string }
+  /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
+  mcp?: boolean
   /** 改変して公開する場合に、改変後のソースコードの場所を書く（AGPL-3.0の条件） */
   sourceUrl?: string
 }

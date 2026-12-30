@@ -8,7 +8,7 @@ import FacilityPicker from './pages/FacilityPicker.vue'
 import LoginPage from './pages/LoginPage.vue'
 import BackupList from './components/BackupList.vue'
 import { desktop } from './desktop.ts'
-import { isAdmin, isKeeper, isPlanner, leaveDemo, leaveFacility, session, useCloud } from './session.ts'
+import { hasAi, isAdmin, isKeeper, isPlanner, leaveDemo, leaveFacility, session, useCloud } from './session.ts'
 
 const route = useRoute()
 const SOURCE_URL = 'https://github.com/olcatec/medical-shift'
@@ -45,6 +45,7 @@ addEventListener('beforeunload', (e) => { if (session.pending > 0) e.preventDefa
           <RouterLink v-if="isPlanner" to="/settings" active-class="font-bold">設定</RouterLink>
           <RouterLink v-if="isAdmin" to="/members" active-class="font-bold">メンバーと招待</RouterLink>
           <RouterLink v-if="isKeeper" to="/data" active-class="font-bold">データ</RouterLink>
+          <RouterLink v-if="hasAi" to="/ai" active-class="font-bold">AIとの接続</RouterLink>
         </nav>
       </template>
       <div v-if="session.demo" class="ml-auto flex items-center gap-2 text-sm"><span>デモ（入力した内容は保存されません）</span><button class="btn" @click="leaveDemo">デモを終える</button></div>

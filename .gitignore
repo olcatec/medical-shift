@@ -5,8 +5,12 @@ dist/
 .firebase/
 *-debug.log
 dist-e2e/
+dist-mcp/
 release/
 *.pem
 .firebaserc
 config.local.json
 firebase.setup.json
+firebase.deploy.json
+functions/index.js
+functions/.env

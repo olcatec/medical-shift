@@ -35,6 +35,10 @@ describe('保存データからの組み立て', () => {
     expect(normalizeRow([day, after, day], 3, false)).toEqual([day, rest, day])
     expect(normalizeRow([night, day], 3, true)).toEqual([after, day, rest])
   })
+  it('翌月の初日に休みを希望した人を渡す', () => {
+    const of = (staffId: string, days: Record<string, 'off' | 'offWish' | 'noNight'>) => ({ month: '2027-03', staffId, days })
+    expect(buildProblem(source({ nextRequests: [of('s1', { 1: 'off' }), of('s2', { 1: 'offWish' }), of('s3', { 1: 'noNight' }), of('s4', { 2: 'off' }), of('gone', { 1: 'off' })] })).nextOff).toEqual(['s1', 's2'])
+  })
   it('休止中の人、範囲外の希望、明けの日の固定を除く', () => {
     const s = source({
       requests: [{ month: '2027-02', staffId: 's1', days: { 3: 'off', 30: 'off' } }, { month: '2027-02', staffId: 's0', days: { 1: 'off' } }],

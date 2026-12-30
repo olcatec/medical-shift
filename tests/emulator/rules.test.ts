@@ -100,6 +100,22 @@ describe('スタッフの権限', () => {
       await assertFails(read('staff1A', `facilities/A/${p}`))
     })
   })
+  it('AIとの接続の記録は、サーバー以外が作ったり書き換えたりできない', async () => {
+    await assertFails(setDoc(doc(as('staff1A'), 'mcpGrants/x'), { uid: 'staff1A', facilityId: 'A' }))
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'mcpGrants/mine'), { uid: 'staff1A', facilityId: 'A' }))
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'mcpCodes/x'), { uid: 'staff1A' }))
+    await assertFails(updateDoc(doc(as('staff1A'), 'mcpGrants/mine'), { facilityId: 'B' }))
+    await assertFails(read('adminA', 'mcpGrants/mine'))
+    await assertFails(list('staff1A', 'mcpGrants'))
+    await assertFails(read('staff1A', 'mcpCodes/x'))
+    await assertSucceeds(read('staff1A', 'mcpGrants/mine'))
+  })
+  it('AIとの接続を許可できるのは管理者だけ', async () => {
+    await assertFails(updateDoc(doc(as('staff1A'), 'facilities/A'), { mcp: true }))
+    await assertFails(updateDoc(doc(as('schedulerA'), 'facilities/A'), { mcp: true }))
+    await assertFails(updateDoc(doc(as('adminA'), 'facilities/A'), { mcp: 'yes' }))
+    await assertSucceeds(updateDoc(doc(as('adminA'), 'facilities/A'), { mcp: true }))
+  })
   it('設定やシフトを変更できない', async () => {
     await each(['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts'], async (c) => {
       await assertFails(setDoc(doc(as('staff1A'), `facilities/A/${c}/x`), {}))

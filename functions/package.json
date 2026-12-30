@@ -1,0 +1,14 @@
+{
+  "name": "medical-shift-mcp",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "license": "AGPL-3.0-only",
+  "engines": { "node": "24" },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1",
+    "highs": "^1.16.1"
+  }
+}

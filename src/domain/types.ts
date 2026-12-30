@@ -99,6 +99,8 @@ export interface Problem {
   /** 人手不足のとき、公休を1人あたり何日まで減らしてよいか */
   maxOffCut: number
   requests: Request[]
+  /** 翌月の初日に休みを希望している人。末日の夜に、当直とオンコールを入れない */
+  nextOff?: string[]
   affinities: Affinity[]
   locks: Lock[]
   carry: Record<string, Carry>
