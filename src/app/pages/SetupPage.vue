@@ -2,11 +2,12 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { plain } from '../../data/plain.ts'
 import {
-  answerOf, applyPreset, defaultSettings, KIND_LABEL, pathOf, PRESETS, stepAfter, withSections, type Settings, type StepId,
+  answerOf, applyPreset, defaultSettings, hasOnCall, KIND_LABEL, pathOf, PRESETS, stepAfter, withSections, type Settings, type StepId,
 } from '../../domain/setup.ts'
 import type { DayKind } from '../../domain/types.ts'
 import DemandEditor from '../components/DemandEditor.vue'
 import NightSkillsEditor from '../components/NightSkillsEditor.vue'
+import OnCallEditor from '../components/OnCallEditor.vue'
 import SectionsEditor from '../components/SectionsEditor.vue'
 import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
@@ -42,7 +43,9 @@ const QUESTION: Record<StepId, string> = {
   nightDay: '平日に当直へ入る人は、その日の日中も勤務しますか？',
   nightGap: '同じ人の次の当直は、最短で何日後ですか？ 例えば「3日後」なら、1日の次は4日以降になります。',
   nightSkills: '当直の中に、特定の業務ができる人が必要ですか？ 不要なら0のままで進んでください。',
+  onCall: 'オンコール（自宅待機）はありますか？ 必要な部門だけ人数を入れてください。当直者が対応できる夜は置かない、という設定もできます。',
   consecutive: '連続勤務は何日までにしますか？ 当直明けの日も1日と数えます。',
+  offCut: '人手が足りない月は、公休を1人あたり何日まで減らしてよいですか？ それでも足りない分は、人員不足としてお知らせします。',
   staff: 'スタッフの氏名を教えてください。',
   skills: '最後に、各スタッフの部門ごとの習熟度を教えてください。',
 }
@@ -124,6 +127,13 @@ async function finishStaff() {
           <button v-for="n in [2, 3, 4, 5, 7]" :key="n" class="btn" :disabled="busy" @click="setNight({ minGap: n })">{{ n }}日後</button>
         </div>
         <NightSkillsEditor v-else-if="step === 'nightSkills'" v-model="draft.night" :sections="draft.sections" />
+        <template v-else-if="step === 'onCall'">
+          <button class="btn mb-3" :disabled="busy" @click="answer((s) => ({ ...s, sections: s.sections.map(({ onCall: _, ...k }) => k) }))">オンコールはない</button>
+          <OnCallEditor v-model="draft.sections" />
+        </template>
+        <div v-else-if="step === 'offCut'" class="flex flex-wrap gap-2">
+          <button v-for="n in [0, 1, 2, 3, 4]" :key="n" class="btn" :disabled="busy" @click="answer((s) => ({ ...s, maxOffCut: n }))">{{ n ? `${n}日まで` : '減らさない' }}</button>
+        </div>
         <div v-else-if="step === 'consecutive'" class="flex flex-wrap gap-2">
           <button v-for="n in [4, 5, 6]" :key="n" class="btn" :disabled="busy" @click="answer((s) => ({ ...s, maxConsecutive: n }))">{{ n }}日</button>
         </div>
@@ -132,10 +142,10 @@ async function finishStaff() {
           <p v-if="active.length" class="note mb-2">登録済み: {{ active.map((s) => s.name).join('、') }}</p>
           <StaffBulkAdd ref="bulk" :staff="staff" />
         </template>
-        <SkillMatrix v-else-if="step === 'skills'" :staff="active" :skills="skills" :sections="draft.sections" :has-night="draft.night.need > 0" />
+        <SkillMatrix v-else-if="step === 'skills'" :staff="active" :skills="skills" :sections="draft.sections" :has-night="draft.night.need > 0" :has-on-call="hasOnCall(draft)" />
 
         <p v-if="error || problem" class="error mt-3" role="alert">{{ error || problem }}</p>
-        <button v-if="isKind(step) || ['sections', 'nightSkills', 'skills'].includes(step)" class="btn-primary mt-4" :disabled="busy || !!problem" @click="answer()">
+        <button v-if="isKind(step) || ['sections', 'nightSkills', 'onCall', 'skills'].includes(step)" class="btn-primary mt-4" :disabled="busy || !!problem" @click="answer()">
           {{ step === 'skills' ? '設定を終える' : '次へ' }}</button>
         <button v-else-if="step === 'staff'" class="btn-primary mt-4" :disabled="busy" @click="finishStaff">次へ</button>
       </section>

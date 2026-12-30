@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { plain } from '../../data/plain.ts'
+import { DEFAULT_MAX_OFF_CUT } from '../../domain/build.ts'
 import { KINDS, withSections, type Settings } from '../../domain/setup.ts'
 import DemandEditor from '../components/DemandEditor.vue'
 import NightSkillsEditor from '../components/NightSkillsEditor.vue'
 import NumberField from '../components/NumberField.vue'
+import OnCallEditor from '../components/OnCallEditor.vue'
 import SectionsEditor from '../components/SectionsEditor.vue'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
@@ -50,8 +52,12 @@ const save = () => run(async () => {
         <label v-for="k in draft.sections" :key="k.id" class="flex items-center gap-1"><input v-model="k.absorbsSurplus" type="checkbox" />{{ k.name }}</label>
       </div>
     </section>
+    <section class="card">
+      <h2 class="mb-2 font-bold">オンコール</h2>
+      <OnCallEditor v-model="draft.sections" />
+    </section>
     <section class="card flex flex-col gap-3">
-      <h2 class="font-bold">当直と連勤</h2>
+      <h2 class="font-bold">当直・連勤・公休</h2>
       <label class="flex items-center gap-2 text-sm">当直の人数 <NumberField v-model="draft.night.need" label="当直の人数" :max="9" />名</label>
       <template v-if="draft.night.need > 0">
         <label class="flex items-center gap-2 text-sm"><input v-model="draft.night.includesDay" type="checkbox" />平日は日勤に続けて当直に入る</label>
@@ -59,6 +65,7 @@ const save = () => run(async () => {
         <NightSkillsEditor v-model="draft.night" :sections="draft.sections" />
       </template>
       <label class="flex items-center gap-2 text-sm">連続勤務は <NumberField v-model="draft.maxConsecutive" label="連続勤務の上限" :min="2" :max="12" />日まで（当直明けを含む）</label>
+      <label class="flex items-center gap-2 text-sm">人手が足りないとき、公休を1人あたり <NumberField :model-value="draft.maxOffCut ?? DEFAULT_MAX_OFF_CUT" label="減らせる公休数" :max="10" @update:model-value="draft.maxOffCut = $event" />日まで減らす</label>
     </section>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div><button class="btn-primary" :disabled="busy || !dirty">{{ dirty ? '保存' : '保存済み' }}</button></div>

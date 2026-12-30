@@ -5,6 +5,8 @@ export interface DemoOptions {
   includesDay?: boolean
   /** 平日の透析の必要人数。大きくすると人手不足の月になる */
   dialysis?: number
+  /** 心カテと人工心肺に1名ずつオンコールを置く */
+  onCall?: boolean
 }
 
 /** 再現できる乱数（mulberry32） */
@@ -24,6 +26,7 @@ const HOLIDAYS = new Set(['2027-01-01', '2027-01-11'])
 /** 30名・6部門・日勤＋当直2名の架空データ（2027年1月） */
 export function demoProblem(o: DemoOptions = {}): Problem {
   const { seed = 1, includesDay = true, dialysis = includesDay ? 6 : 4 } = o
+  const { onCall = false } = o
   const rand = rng(seed)
   const pick = (n: number) => Math.floor(rand() * n)
 
@@ -38,7 +41,9 @@ export function demoProblem(o: DemoOptions = {}): Problem {
     holiday: [number, number], sunday: [number, number], absorbsSurplus = false,
   ): Section => {
     const f = ([need, leaders]: [number, number]) => ({ need, leaders })
+    const everyday = { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }
     return { id, name, absorbsSurplus,
+      ...(onCall && (id === 'cath' || id === 'cpb') ? { onCall: { need: everyday, skipLevel: 2 as const } } : {}),
       demand: { weekday: f(weekday), saturday: f(saturday), holiday: f(holiday), sunday: f(sunday) } }
   }
   const sections = [
@@ -61,7 +66,7 @@ export function demoProblem(o: DemoOptions = {}): Problem {
     }
     const skills = Object.fromEntries(sections.map((k) => [k.id, level(k.id)]))
     if (i < 23 && Math.max(...Object.values(skills)) < 2) skills.dialysis = 2
-    return { id: `s${i + 1}`, name: `スタッフ${String(i + 1).padStart(2, '0')}`, skills, canNight: i < 26, keepSection: i % 3 === 0 }
+    return { id: `s${i + 1}`, name: `スタッフ${String(i + 1).padStart(2, '0')}`, skills, canNight: i < 26, canOnCall: i < 23, keepSection: i % 3 === 0 }
   })
 
   const requests: Request[] = []
@@ -102,6 +107,7 @@ export function demoProblem(o: DemoOptions = {}): Problem {
     night: { need: 2, includesDay, minGap: 4, skills: [
       { sectionId: 'cath', minLevel: 2, count: 1 }, { sectionId: 'icu', minLevel: 2, count: 1 }] },
     maxConsecutive: 5,
+    maxOffCut: 2,
     offTarget: days.filter((d) => d.kind !== 'weekday').length,
   }
 }

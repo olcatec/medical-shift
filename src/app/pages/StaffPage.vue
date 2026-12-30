@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
+import { hasOnCall } from '../../domain/setup.ts'
 import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
 import { byOrder, useData } from '../useData.ts'
@@ -37,7 +38,7 @@ function rename(s: WithId<StaffDoc>, e: Event) {
   <template v-else>
     <section class="card mb-4">
       <h2 class="mb-2 font-bold">習熟度</h2>
-      <SkillMatrix v-if="active.length && settings?.sections.length" :staff="active" :skills="skills" :sections="settings.sections" :has-night="settings.night.need > 0" />
+      <SkillMatrix v-if="active.length && settings?.sections.length" :staff="active" :skills="skills" :sections="settings.sections" :has-night="settings.night.need > 0" :has-on-call="hasOnCall(settings)" />
       <p v-else class="note">スタッフと部門を登録すると入力できます。</p>
     </section>
     <section class="card">

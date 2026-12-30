@@ -1,5 +1,5 @@
 import { weeksOf } from './calendar.ts'
-import type { Cell, Plan, Problem } from './types.ts'
+import type { Cell, Plan, Problem, Section, Staff } from './types.ts'
 
 export interface Issue {
   /** error: 必ず守る条件の違反 / warn: 避けられなかった条件 */
@@ -9,13 +9,22 @@ export interface Issue {
     | 'night-ineligible' | 'trainee-alone' | 'lock' | 'cell'
     | 'section-short' | 'leader-short' | 'night-short' | 'night-skill-short'
     | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish'
-    | 'section-switch'
+    | 'section-switch' | 'off-cut-over' | 'oncall-short' | 'oncall-invalid'
   day: number | null
   staffIds: string[]
   sectionId?: string
   amount: number
 }
 
+/** 当直者の習熟度を踏まえて、その夜に必要なオンコールの人数 */
+export function onCallNeed(p: Problem, k: Section, day: number, onNight: Staff[]): number {
+  if (!k.onCall) return 0
+  const { need, skipLevel } = k.onCall
+  const covered = skipLevel !== null && onNight.some((s) => (s.skills[k.id] ?? 0) >= skipLevel)
+  return covered ? 0 : need[p.days[day]!.kind]
+}
+
+/** 公休に数える日。オンコールだけの日も含む */
 export const isOff = (c: Cell) => c.sectionId === null && !c.night && !c.after
 
 /**
@@ -50,11 +59,15 @@ export function check(p: Problem, plan: Plan): Issue[] {
       if (c.sectionId !== null && (s.skills[c.sectionId] ?? 0) === 0) {
         add('error', 'unskilled', d, [s.id], 1, c.sectionId)
       }
+      if (c.onCall !== null && (!s.canOnCall || c.night || c.after || (s.skills[c.onCall] ?? 0) < 2)) {
+        add('error', 'oncall-invalid', d, [s.id], 1, c.onCall)
+      }
       run = isOff(c) ? 0 : run + 1
       if (run > p.maxConsecutive) add('error', 'consecutive', d, [s.id])
     })
     const offs = cells.filter(isOff).length
-    if (offs !== p.offTarget) add('warn', 'off-count', null, [s.id], offs - p.offTarget)
+    if (p.offTarget - offs > p.maxOffCut) add('warn', 'off-cut-over', null, [s.id], p.offTarget - offs)
+    else if (offs !== p.offTarget) add('warn', 'off-count', null, [s.id], offs - p.offTarget)
     if (s.keepSection) {
       for (const week of weeksOf(p.days)) {
         const used = new Set(week.map((d) => cells[d]!.sectionId).filter((id) => id !== null))
@@ -75,6 +88,10 @@ export function check(p: Problem, plan: Plan): Issue[] {
     }
     const onNight = p.staff.filter((_, i) => plan[i]![d]!.night)
     if (onNight.length < p.night.need) add('warn', 'night-short', d, [], p.night.need - onNight.length)
+    for (const k of p.sections) {
+      const lack = onCallNeed(p, k, d, onNight) - p.staff.filter((_, i) => plan[i]![d]!.onCall === k.id).length
+      if (lack > 0) add('warn', 'oncall-short', d, [], lack, k.id)
+    }
     for (const r of p.night.skills) {
       const n = onNight.filter((s) => (s.skills[r.sectionId] ?? 0) >= r.minLevel).length
       if (n < r.count) add('warn', 'night-skill-short', d, [], r.count - n, r.sectionId)
@@ -88,13 +105,13 @@ export function check(p: Problem, plan: Plan): Issue[] {
 
   for (const r of p.requests) {
     const off = isOff(cell(r.staffId, r.day))
-    if (r.type === 'off' && !off) add('error', 'required-off', r.day, [r.staffId])
+    if (r.type === 'off' && (!off || cell(r.staffId, r.day).onCall !== null)) add('error', 'required-off', r.day, [r.staffId])
     if (r.type === 'offWish' && !off) add('warn', 'off-wish', r.day, [r.staffId])
     if (r.type === 'workWish' && off) add('warn', 'work-wish', r.day, [r.staffId])
   }
   for (const l of p.locks) {
     const c = cell(l.staffId, l.day)
-    if (c.sectionId !== l.sectionId || c.night !== l.night) add('error', 'lock', l.day, [l.staffId])
+    if (c.sectionId !== l.sectionId || c.night !== l.night || c.onCall !== l.onCall) add('error', 'lock', l.day, [l.staffId])
   }
   return issues
 }

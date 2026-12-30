@@ -22,8 +22,9 @@ const open = computed(() => (periods.value ?? []).filter((p) => p.deadline && p.
       <RouterLink to="/setup" class="btn-primary">{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
     </section>
     <section v-else-if="isPlanner" class="card">
-      <p class="mb-3">{{ monthLabel(next) }}の休暇希望を{{ session.mode === 'local' ? '入力' : '集め' }}ましょう。シフトの自動作成は準備中です。</p>
-      <RouterLink to="/requests" class="btn-primary">休暇希望を開く</RouterLink>
+      <p class="mb-3">{{ monthLabel(next) }}の休暇希望を{{ session.mode === 'local' ? '入力' : '集め' }}ましょう。そろったら、シフトを自動作成できます。</p>
+      <RouterLink to="/requests" class="btn-primary mr-2">休暇希望を開く</RouterLink>
+      <RouterLink :to="`/schedule/${next}`" class="btn">シフトを作る</RouterLink>
     </section>
     <section v-if="session.current?.staffId" class="card">
       <h2 class="mb-2 font-bold">自分の休暇希望</h2>
@@ -31,6 +32,10 @@ const open = computed(() => (periods.value ?? []).filter((p) => p.deadline && p.
       <RouterLink v-for="p in open" :key="p.id" :to="`/my-requests/${p.id}`" class="btn mr-2">
         {{ monthLabel(p.id) }}（{{ p.deadline!.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) }}まで）</RouterLink>
     </section>
-    <p v-else-if="!isPlanner" class="note">シフトの閲覧は準備中です。</p>
+    <section class="card">
+      <h2 class="mb-2 font-bold">公開されたシフト</h2>
+      <RouterLink :to="`/shifts/${thisMonth()}`" class="btn mr-2">今月</RouterLink>
+      <RouterLink :to="`/shifts/${next}`" class="btn">来月</RouterLink>
+    </section>
   </div>
 </template>

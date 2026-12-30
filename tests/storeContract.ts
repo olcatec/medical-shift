@@ -28,7 +28,7 @@ export function storeContract(open: () => Promise<FacilityStore>) {
   it('日付とシフト表をそのまま復元する', async () => {
     const s = await open()
     const period = { deadline: new Date('2026-12-20T14:59:59Z'), offTarget: 12 }
-    const draft = { rows: { s1: [{ sectionId: 'or', night: true, after: false }] }, updatedAt: new Date('2026-12-25T00:00:00Z') }
+    const draft = { rows: { s1: [{ sectionId: 'or', night: true, after: false, onCall: null }] }, locks: { s1: [0] }, updatedAt: new Date('2026-12-25T00:00:00Z') }
     await s.commit([
       { type: 'set', collection: 'periods', id: '2027-01', data: period },
       { type: 'set', collection: 'drafts', id: '2027-01', data: draft },

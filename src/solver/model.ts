@@ -4,22 +4,30 @@ import type { Cell, Plan, Problem } from '../domain/types.ts'
 
 /**
  * 違反1件あたりの重み。優先順位は
- * 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
+ * 上限を超える公休の削減 ＞ 必要人数・習熟度 ＞ 公休数 ＞ 相性「強く避ける」 ＞ 公平さ・希望 ＞ 相性「できれば避ける」
  */
 export const WEIGHTS = {
+  /** 上限を超えて公休を減らす場合 */
+  offCutOver: 5000,
   nightShort: 3000,
   sectionShort: 1000,
+  onCallShort: 900,
   nightSkillShort: 800,
   leaderShort: 600,
-  /** 公休が1日・2日・3日以上足りない場合。後ほど重くして、特定の人への偏りを防ぐ */
-  offUnder: [300, 400, 500],
+  /** 公休を減らす1日目の重み。2日目以降は offUnderStep ずつ重くして、特定の人への偏りを防ぐ */
+  offUnder: 300,
+  offUnderStep: 80,
   affinityStrong: 150,
   offOver: 40,
   nightFairness: 30,
   offWish: 20,
   workWish: 20,
   weekendFairness: 10,
+  onCallOnOffWish: 10,
+  onCallOnDayOff: 6,
   restAfterNight: 4,
+  /** オンコール n 回目の重みは n 倍。回数を減らしつつ、偏りも防ぐ */
+  onCallCount: 2,
   affinityAvoid: 3,
   training: 3,
   surplus: 1,
@@ -68,6 +76,8 @@ export function buildModel(p: Problem): Built {
   const night: (number | null)[][] = []
   const off: number[][] = []
   const switchCols: number[] = []
+  // onCall[s][d]: 部門ごとのオンコール
+  const onCall: Map<string, number>[][] = []
 
   p.staff.forEach((s, i) => {
     work.push(p.days.map(() => new Map(
@@ -75,6 +85,8 @@ export function buildModel(p: Problem): Built {
     )))
     night.push(p.days.map(() => (s.canNight ? bin() : null)))
     off.push(p.days.map(() => bin()))
+    onCall.push(p.days.map((day) => new Map(!s.canOnCall ? [] : p.sections
+      .filter((k) => (k.onCall?.need[day.kind] ?? 0) > 0 && (s.skills[k.id] ?? 0) >= 2).map((k) => [k.id, bin()]))))
     const carry = p.carry[s.id]
 
     for (let d = 0; d < D; d++) {
@@ -91,6 +103,21 @@ export function buildModel(p: Problem): Built {
       if (n !== null && d + 2 < D) {
         row([[n, 1], [off[i]![d + 2]!, -1], [slack(WEIGHTS.restAfterNight, 1), -1]], -Infinity, 0)
       }
+    }
+
+    // オンコール: 1日1部門まで。当直と明けの日には付けない。平日はなるべく出勤している人に付ける
+    const calls: Term[] = []
+    p.days.forEach((day, d) => {
+      const c = [...onCall[i]![d]!.values()].map((j): Term => [j, 1])
+      if (c.length === 0) return
+      calls.push(...c)
+      const n = night[i]![d]!, prev = d > 0 ? night[i]![d - 1]! : null
+      row([...c, ...(n === null ? [] : [[n, 1] as Term]), ...(prev === null ? [] : [[prev, 1] as Term])],
+        -Infinity, d === 0 && carry?.daysSinceNight === 1 ? 0 : 1)
+      if (day.kind === 'weekday') row([...c, [off[i]![d]!, 1], [slack(WEIGHTS.onCallOnDayOff, 1), -1]], -Infinity, 1)
+    })
+    if (calls.length > 0) {
+      row([...calls, ...calls.map((_, n): Term => [slack((n + 1) * WEIGHTS.onCallCount, 1), -1])], -Infinity, 0)
     }
 
     // 連勤の上限: 連続する (上限+1) 日に必ず休みを含める
@@ -118,7 +145,9 @@ export function buildModel(p: Problem): Built {
 
     // 公休数
     row([...off[i]!.map((j): Term => [j, 1]),
-      ...WEIGHTS.offUnder.map((w, n): Term => [slack(w, n < WEIGHTS.offUnder.length - 1 ? 1 : Infinity), 1]),
+      ...Array.from({ length: p.maxOffCut }, (_, n): Term =>
+        [slack(Math.min(WEIGHTS.offUnder + n * WEIGHTS.offUnderStep, 580), 1), 1]),
+      [slack(WEIGHTS.offCutOver), 1],
       [slack(WEIGHTS.offOver), -1]], p.offTarget, p.offTarget)
 
     // 土日祝の出勤の偏り
@@ -169,6 +198,23 @@ export function buildModel(p: Problem): Built {
     const nights = (test: (i: number) => boolean): Term[] => p.staff.flatMap((_, i): Term[] =>
       night[i]![d] !== null && test(i) ? [[night[i]![d]!, 1]] : [])
     row([...nights(() => true), [slack(WEIGHTS.nightShort), 1]], p.night.need, p.night.need)
+    for (const k of p.sections) {
+      const need = k.onCall?.need[day.kind] ?? 0
+      if (need === 0) continue
+      const terms: Term[] = p.staff.flatMap((_, i): Term[] => {
+        const j = onCall[i]![d]!.get(k.id)
+        return j === undefined ? [] : [[j, 1]]
+      })
+      terms.push([slack(WEIGHTS.onCallShort), 1])
+      const skip = k.onCall!.skipLevel
+      if (skip !== null) {
+        // covered: 当直者が対応できる夜。オンコールが不要になる
+        const covered = slack(0, 1)
+        terms.push([covered, need])
+        row([[covered, 1], ...nights((i) => (p.staff[i]!.skills[k.id] ?? 0) >= skip).map(([j]): Term => [j, -1])], -Infinity, 0)
+      }
+      row(terms, need, Infinity)
+    }
     for (const r of p.night.skills) {
       row([...nights((i) => (p.staff[i]!.skills[r.sectionId] ?? 0) >= r.minLevel),
         [slack(WEIGHTS.nightSkillShort), 1]], r.count, Infinity)
@@ -187,13 +233,20 @@ export function buildModel(p: Problem): Built {
 
   for (const r of p.requests) {
     const j = off[index.get(r.staffId)!]![r.day]!
-    if (r.type === 'off') fix(j, 1)
-    else cost[j]! += r.type === 'offWish' ? -WEIGHTS.offWish : WEIGHTS.workWish
+    const calls = [...onCall[index.get(r.staffId)!]![r.day]!.values()]
+    if (r.type === 'off') {
+      fix(j, 1)
+      for (const c of calls) fix(c, 0)
+      continue
+    }
+    if (r.type === 'offWish') for (const c of calls) cost[c]! += WEIGHTS.onCallOnOffWish
+    cost[j]! += r.type === 'offWish' ? -WEIGHTS.offWish : WEIGHTS.workWish
   }
   for (const l of p.locks) {
     const i = index.get(l.staffId)!
     for (const [id, j] of work[i]![l.day]!) fix(j, id === l.sectionId ? 1 : 0)
     if (night[i]![l.day] !== null) fix(night[i]![l.day]!, l.night ? 1 : 0)
+    for (const [id, j] of onCall[i]![l.day]!) fix(j, id === l.onCall ? 1 : 0)
   }
 
   return {
@@ -203,13 +256,15 @@ export function buildModel(p: Problem): Built {
       integrality: Int32Array.from(int),
       matrix: { format: 'csr', numRows: rowLo.length, numCols: cost.length, starts, indices: idx, values: val },
     },
-    workCols: work.flatMap((r) => r.flatMap((m) => [...m.values()])),
+    workCols: [...work, ...onCall].flatMap((r) => r.flatMap((m) => [...m.values()])),
     shiftCols: [...night.flat().filter((j) => j !== null), ...off.flat()],
     switchCols,
     decode: (x) => p.staff.map((s, i) => p.days.map((_, d): Cell => {
       const on = (j: number | null | undefined) => j != null && x[j]! > 0.5
+      const chosen = (m: Map<string, number>) => [...m].find(([, j]) => on(j))?.[0] ?? null
       return {
-        sectionId: [...work[i]![d]!].find(([, j]) => on(j))?.[0] ?? null,
+        sectionId: chosen(work[i]![d]!),
+        onCall: chosen(onCall[i]![d]!),
         night: on(night[i]![d]),
         after: d === 0 ? p.carry[s.id]?.daysSinceNight === 1 : on(night[i]![d - 1]),
       }

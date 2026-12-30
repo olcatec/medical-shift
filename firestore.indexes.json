@@ -5,9 +5,25 @@
       "collectionGroup": "members",
       "fieldPath": "uid",
       "indexes": [
-        { "order": "ASCENDING", "queryScope": "COLLECTION" },
-        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
       ]
+    },
+    {
+      "collectionGroup": "drafts",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "schedules",
+      "fieldPath": "rows",
+      "indexes": []
     }
   ]
 }

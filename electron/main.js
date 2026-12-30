@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron'
-import { open, readFile, rename } from 'node:fs/promises'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
+import { open, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -31,6 +31,14 @@ ipcMain.handle('data:save', async (_, text) => {
     await file.close()
   }
   await rename(temp, dataFile())
+})
+
+ipcMain.handle('pdf:save', async (event, name) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+    defaultPath: `${String(name).replace(/[\\/:*?"<>|]/g, '_')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  })
+  if (canceled) return
+  await writeFile(filePath, await event.sender.printToPDF({ landscape: true, pageSize: 'A4', printBackground: true }))
 })
 
 // 2つ同時に開くと互いの保存を消してしまうため、1つだけにする

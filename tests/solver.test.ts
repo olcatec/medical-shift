@@ -82,9 +82,47 @@ describe('自動作成', () => {
     expect(codes(p, plan!)).not.toContain('section-switch')
   })
 
+  it('公休を減らす日数の上限を超えるより、人員不足として残す', () => {
+    const p = small({ offTarget: 4, maxOffCut: 1 })
+    p.night.need = 0
+    p.sections[0]!.demand.weekday = { need: 4, leaders: 0 }
+    const { plan } = run(p)
+    expect(Math.min(...plan!.map((r) => r.filter(isOff).length))).toBe(3)
+    expect(codes(p, plan!)).toContain('section-short')
+    expect(codes(p, plan!)).not.toContain('off-cut-over')
+  })
+
+  it('対応できる当直者がいる夜は、オンコールを置かない', () => {
+    const p = small({}, 8)
+    p.sections[0]!.onCall = { need: { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }, skipLevel: 2 }
+    const calls = (q: Problem) => {
+      const { plan } = run(q)
+      expect(errors(q, plan!)).toEqual([])
+      expect(codes(q, plan!)).not.toContain('oncall-short')
+      return plan!.map((r) => r.filter((c) => c.onCall).length)
+    }
+    expect(calls(p).reduce((a, b) => a + b)).toBe(0)
+    p.sections[0]!.onCall.skipLevel = null
+    const always = calls(p)
+    expect(always.reduce((a, b) => a + b)).toBe(7)
+    expect(Math.max(...always)).toBeLessThanOrEqual(1)
+  })
+
+  it('当直者を工夫して、必要なオンコールを減らす', () => {
+    // 当直に入れるのは、部門bを担当できる人とできない人が半々。1名ずつの当直で、できる人を優先すると減らせる
+    const p = small({ offTarget: 2 }, 8)
+    p.night.minGap = 2
+    p.sections.push({ id: 'b', name: 'B', demand: Object.fromEntries(['weekday', 'saturday', 'sunday', 'holiday'].map((k) => [k, { need: 0, leaders: 0 }])) as never,
+      onCall: { need: { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }, skipLevel: 2 } })
+    p.staff.forEach((s, i) => { s.skills.b = i % 2 ? 2 : 0 })
+    const { plan } = run(p)
+    expect(codes(p, plan!)).not.toContain('oncall-short')
+    expect(plan!.flat().filter((c) => c.onCall).length).toBeLessThan(4)
+  })
+
   it('固定したセルと前月からの引き継ぎを守る', () => {
     const p = small({
-      locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: true }],
+      locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: true, onCall: null }],
       carry: { s1: { consecutive: 4, daysSinceNight: 1 }, s3: { consecutive: 5, daysSinceNight: null } },
     })
     const { plan } = run(p)
@@ -96,7 +134,7 @@ describe('自動作成', () => {
 
   it('必須条件が矛盾したら案を返さない', () => {
     const p = small({
-      locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: false }],
+      locks: [{ staffId: 's2', day: 2, sectionId: 'a', night: false, onCall: null }],
       requests: [{ staffId: 's2', day: 2, type: 'off' }],
     })
     expect(run(p)).toMatchObject({ status: 'infeasible', plan: null })

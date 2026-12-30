@@ -5,7 +5,7 @@ export type Role = 'admin' | 'scheduler' | 'staff'
 
 export interface StaffDoc { name: string; order: number; active: boolean }
 /** IDはスタッフID */
-export interface SkillDoc { levels: Record<string, Level>; canNight: boolean; keepSection: boolean }
+export interface SkillDoc { levels: Record<string, Level>; canNight: boolean; keepSection: boolean; canOnCall?: boolean }
 export type AffinityDoc = Affinity
 /** IDは 'main' のみ */
 export type SettingsDoc = Settings
@@ -13,8 +13,20 @@ export type SettingsDoc = Settings
 export interface PeriodDoc { deadline: Date | null; offTarget: number }
 /** IDは「月_スタッフID」。days のキーは日（1〜31） */
 export interface RequestDoc { month: string; staffId: string; days: Record<string, Request['type']> }
-/** IDは月。Firestoreは配列の入れ子を保存できないため、スタッフIDごとに持つ */
-export interface ScheduleDoc { rows: Record<string, Plan[number]>; updatedAt: Date }
+/** 作成中のシフト。IDは月。Firestoreは配列の入れ子を保存できないため、スタッフIDごとに持つ */
+export interface DraftDoc {
+  rows: Record<string, Plan[number]>
+  /** 固定した日（0始まり） */
+  locks: Record<string, number[]>
+  updatedAt: Date
+}
+/** 公開したシフト。あとで部門や氏名を変えても過去の表が変わらないよう、名前も残す */
+export interface ScheduleDoc {
+  rows: Record<string, Plan[number]>
+  staff: { id: string; name: string }[]
+  sections: { id: string; name: string }[]
+  updatedAt: Date
+}
 
 /** 病院ごとのデータ。Firestore版とPC版で共通 */
 export interface Collections {
@@ -24,7 +36,7 @@ export interface Collections {
   settings: SettingsDoc
   periods: PeriodDoc
   requests: RequestDoc
-  drafts: ScheduleDoc
+  drafts: DraftDoc
   schedules: ScheduleDoc
 }
 export type CollectionName = keyof Collections

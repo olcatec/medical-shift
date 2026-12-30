@@ -14,3 +14,12 @@
   .bubble-ask { @apply max-w-2xl self-start whitespace-pre-line rounded-lg rounded-tl-none bg-teal-50 px-4 py-3; }
   .bubble-answer { @apply max-w-2xl self-end rounded-lg rounded-tr-none border border-slate-200 bg-white px-4 py-3; }
 }
+
+@page { size: A4 landscape; margin: 8mm; }
+@media print {
+  body, #app > div { background: white; min-height: 0; }
+  main { max-width: none; padding: 0; }
+  * { print-color-adjust: exact; }
+  .schedule { font-size: 8px; width: 100%; }
+  .schedule th, .schedule td { min-width: 0; height: 15px; position: static; }
+}

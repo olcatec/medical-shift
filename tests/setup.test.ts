@@ -34,7 +34,7 @@ describe('初期設定の流れ', () => {
   })
   it('当直がなければ、当直の質問を省く', () => {
     const s = applyPreset(defaultSettings(), 'clinic')
-    expect(stepAfter({ ...s, setupStep: 'night' }, 'night')).toBe('consecutive')
+    expect(stepAfter({ ...s, setupStep: 'night' }, 'night')).toBe('onCall')
   })
   it('前の答えを直したら元の質問へ戻り、影響が続くものは順にたどり直す', () => {
     const s = { ...applyPreset(defaultSettings(), 'general'), setupStep: 'staff' as const }

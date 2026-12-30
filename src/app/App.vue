@@ -13,12 +13,14 @@ const allowed = computed(() =>
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900">
-    <header class="flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-4 py-3">
-      <RouterLink to="/" class="font-bold text-teal-800">シフト作成</RouterLink>
+    <header class="print:hidden flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-4 py-3">
+      <RouterLink to="/" class="font-bold text-teal-800">ホーム</RouterLink>
       <template v-if="session.current && !session.current.facility.suspended">
         <span v-if="session.current.facility.name">{{ session.current.facility.name }}</span>
         <nav class="flex flex-wrap gap-4 text-sm">
+          <RouterLink to="/shifts" active-class="font-bold">公開シフト</RouterLink>
           <RouterLink v-if="session.current.staffId" to="/my-requests" active-class="font-bold">自分の希望</RouterLink>
+          <RouterLink v-if="isPlanner" to="/schedule" active-class="font-bold">シフト作成</RouterLink>
           <RouterLink v-if="isPlanner" to="/requests" active-class="font-bold">休暇希望</RouterLink>
           <RouterLink v-if="isPlanner" to="/staff" active-class="font-bold">スタッフ</RouterLink>
           <RouterLink v-if="isPlanner" to="/affinities" active-class="font-bold">相性</RouterLink>

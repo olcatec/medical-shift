@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
+import { readFile } from 'node:fs/promises'
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
 const PROJECT = 'demo-medical-shift'
 const FID = 'hospitalA'
@@ -17,6 +19,12 @@ async function seed(path: string, fields: object) {
   })
   assert.ok(res.ok, await res.text())
 }
+/** ふつうのオブジェクトを、FirestoreのREST形式へ直す */
+const toValue = (v: unknown): object =>
+  v === null ? { nullValue: null } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v }
+  : typeof v === 'number' ? { integerValue: String(v) } : Array.isArray(v) ? { arrayValue: { values: v.map(toValue) } }
+  : { mapValue: { fields: toFields(v as object) } }
+const toFields = (o: object) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, toValue(v)]))
 async function verifyEmail(email: string) {
   const res = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/oobCodes`)
   const { oobCodes } = await res.json() as { oobCodes: { email: string; oobLink: string }[] }
@@ -65,6 +73,12 @@ try {
   const oidcDone = oidcLogin()
   oidcDone.catch(() => {}) // 失敗は最後の await で報告する
 
+  // 初期設定の画面は electron.ts で確かめる
+  const dialysis = newSection('dialysis', '透析', { weekday: [1, 0] })
+  dialysis.onCall = { need: { weekday: 1, saturday: 0, sunday: 0, holiday: 0 }, skipLevel: 2 }
+  await seed(`facilities/${FID}/settings/main`, toFields({
+    ...defaultSettings(), setupStep: null, sections: [dialysis], night: { need: 1, includesDay: true, minGap: 2, skills: [] } }))
+
   // 最初の管理者: メール確認が済むまでは管理者になれない
   await admin.goto(URL_)
   assert.equal(await admin.getByRole('button', { name: 'テストIDで続ける' }).count(), 0)
@@ -104,13 +118,13 @@ try {
   await staff.getByText('参加しました').waitFor()
   await staff.getByRole('button', { name: '開く' }).click()
   await staff.getByText('現在、募集中の月はありません').waitFor()
-  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['自分の希望'])
+  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['公開シフト', '自分の希望'])
 
   // 募集を始めると、スタッフの画面に出る
   await admin.getByRole('link', { name: '休暇希望' }).click()
   await admin.getByRole('button', { name: '募集を始める' }).click()
   assert.match(await admin.getByLabel('案内文').innerText(), new RegExp(`/my-requests/${month}`))
-  await staff.getByRole('main').getByRole('link').first().click()
+  await staff.getByRole('main').getByRole('link', { name: /まで/ }).click()
 
   // 提出するまでは管理者に見えない
   await staff.getByRole('button', { name: '5日: なし', exact: true }).click()
@@ -140,6 +154,51 @@ try {
 
   await staff.goto(`${URL_}/members`)
   await staff.getByText('このページを開く権限がありません').waitFor()
+
+  // シフトの作成。公開するまでスタッフには見えない
+  await admin.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  for (const name of ['技士 花子', '技士 太郎']) {
+    await admin.getByRole('button', { name: `${name} 透析: 未経験` }).click()
+    await admin.getByRole('button', { name: `${name} 透析: 研修中` }).click()
+    await admin.getByLabel(`${name} 当直に入る`).check()
+    await admin.getByLabel(`${name} オンコールに入る`).check()
+  }
+  await admin.getByRole('link', { name: 'シフト作成' }).click()
+  await staff.goto(`${URL_}/shifts/${month}`)
+  await staff.getByText('まだ公開されていません').waitFor()
+  await admin.getByRole('button', { name: '自動作成' }).click()
+  await admin.getByText('作成しました').waitFor({ timeout: 60_000 })
+  assert.equal(await admin.getByText(/^違反:/).count(), 0)
+  assert.equal(await staff.getByText('まだ公開されていません').count(), 1)
+  await admin.getByRole('button', { name: '公開する' }).click()
+  const own = staff.getByRole('region', { name: '自分のシフト' })
+  await own.waitFor()
+  await own.getByText('当直', { exact: true }).first().waitFor()
+
+  // 手直しは、改めて公開するまでスタッフに見えない
+  const before = await own.innerText()
+  await admin.getByRole('button', { name: /^技士 花子 20日:/ }).click()
+  const dialog = admin.getByRole('dialog')
+  if (await dialog.getByText('当直明けです').count()) {
+    await dialog.getByRole('button', { name: '閉じる' }).click()
+    await admin.getByRole('button', { name: /^技士 花子 19日:/ }).click()
+  }
+  const works = await dialog.getByRole('button', { name: '勤務なし' }).getAttribute('aria-pressed') === 'false'
+  await dialog.getByRole('button', { name: works ? '勤務なし' : /^透析/ }).click()
+  await dialog.getByRole('button', { name: '決定' }).click()
+  await admin.getByText('公開後に変更があります').waitFor()
+  assert.equal(await own.innerText(), before)
+  await admin.getByRole('button', { name: '変更を公開' }).click()
+  await admin.getByText('公開中です').waitFor()
+  for (let i = 0; i < 50 && await own.innerText() === before; i++) await staff.waitForTimeout(100)
+  assert.notEqual(await own.innerText(), before)
+  const [download] = await Promise.all([staff.waitForEvent('download'), staff.getByRole('button', { name: 'CSV' }).click()])
+  assert.match(await readFile(await download.path(), 'utf8'), /"技士 花子",/)
+  if (shots) {
+    await staff.setViewportSize({ width: 390, height: 900 })
+    await staff.screenshot({ path: `${shots}/shifts.png` })
+    await staff.setViewportSize({ width: 1280, height: 720 })
+  }
 
   // 権限の変更は、相手の画面にすぐ反映される
   await admin.getByRole('link', { name: 'メンバーと招待' }).click()

@@ -2,7 +2,7 @@ import type { DayKind, Demand, NightRule, Section } from './types.ts'
 
 export const STEPS = [
   'facility', 'sections', 'weekday', 'saturday', 'sunday', 'holiday',
-  'night', 'nightDay', 'nightGap', 'nightSkills', 'consecutive', 'staff', 'skills',
+  'night', 'nightDay', 'nightGap', 'nightSkills', 'onCall', 'consecutive', 'offCut', 'staff', 'skills',
 ] as const
 export type StepId = (typeof STEPS)[number]
 
@@ -10,6 +10,8 @@ export interface Settings {
   sections: Section[]
   night: NightRule
   maxConsecutive: number
+  /** 人手不足のとき、公休を1人あたり何日まで減らしてよいか。省略時は2 */
+  maxOffCut?: number
   /** 初期設定の途中の質問。null は完了 */
   setupStep: StepId | null
 }
@@ -50,7 +52,7 @@ export function newSection(id: string, name: string, demand: Partial<Record<DayK
 }
 
 export const defaultSettings = (): Settings => ({
-  sections: [], night: { need: 0, includesDay: true, minGap: 4, skills: [] }, maxConsecutive: 5, setupStep: 'facility',
+  sections: [], night: { need: 0, includesDay: true, minGap: 4, skills: [] }, maxConsecutive: 5, maxOffCut: 2, setupStep: 'facility',
 })
 
 export function applyPreset(s: Settings, id: string): Settings {
@@ -94,6 +96,9 @@ export function demandSummary(s: Settings, kind: DayKind): string {
   }).join('、')
 }
 
+export const SKIP_LABEL = { always: '常に置く', 2: '当直者に独り立ち以上がいれば置かない', 3: '当直者にリーダーがいれば置かない' }
+export const hasOnCall = (s: Settings) => s.sections.some((k) => k.onCall && KINDS.some((d) => k.onCall!.need[d] > 0))
+
 export function answerOf(s: Settings, step: StepId, staffCount: number): string {
   const name = (id: string) => s.sections.find((k) => k.id === id)?.name ?? ''
   switch (step) {
@@ -105,6 +110,10 @@ export function answerOf(s: Settings, step: StepId, staffCount: number): string 
     case 'nightGap': return `最短で${s.night.minGap}日後`
     case 'nightSkills': return s.night.skills.map((r) => `${name(r.sectionId)} ${r.count}名`).join('、') || '条件なし'
     case 'consecutive': return `${s.maxConsecutive}日まで`
+    case 'onCall': return s.sections.filter((k) => k.onCall && KINDS.some((d) => k.onCall!.need[d] > 0))
+      .map((k) => `${k.name}（${KINDS.filter((d) => k.onCall!.need[d] > 0).map((d) => `${KIND_LABEL[d]}${k.onCall!.need[d]}名`).join('・')}）`)
+      .join('、') || 'オンコールはない'
+    case 'offCut': return s.maxOffCut ? `1人あたり${s.maxOffCut}日まで` : '減らさない'
     case 'staff': return `${staffCount}名`
     case 'skills': return '入力済み'
   }

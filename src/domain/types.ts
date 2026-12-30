@@ -14,12 +14,20 @@ export interface Demand {
   leaders: number
 }
 
+export interface OnCall {
+  need: Record<DayKind, number>
+  /** 当直者にこのレベル以上の人がいる夜は、オンコールを置かない。null は常に置く */
+  skipLevel: 2 | 3 | null
+}
+
 export interface Section {
   id: string
   name: string
   demand: Record<DayKind, Demand>
   /** 余った人員の受け皿にする部門（機器管理など） */
   absorbsSurplus?: boolean
+  /** 夜間・休日の自宅待機。省略はなし */
+  onCall?: OnCall
 }
 
 export interface Staff {
@@ -27,6 +35,7 @@ export interface Staff {
   name: string
   skills: Record<string, Level>
   canNight: boolean
+  canOnCall: boolean
   /** true: 同じ週はできるだけ同じ部門を続ける */
   keepSection?: boolean
 }
@@ -60,6 +69,8 @@ export interface Cell {
   night: boolean
   /** 当直明け */
   after: boolean
+  /** オンコールを担当する部門。休みの日にも付くことがある */
+  onCall: string | null
 }
 
 export interface Lock {
@@ -67,6 +78,7 @@ export interface Lock {
   day: number
   sectionId: string | null
   night: boolean
+  onCall: string | null
 }
 
 /** 前月からの引き継ぎ */
@@ -86,6 +98,8 @@ export interface Problem {
   maxConsecutive: number
   /** 1人あたりの公休数。人手不足のときは必要人数を優先し、これより減ることがある */
   offTarget: number
+  /** 人手不足のとき、公休を1人あたり何日まで減らしてよいか */
+  maxOffCut: number
   requests: Request[]
   affinities: Affinity[]
   locks: Lock[]
