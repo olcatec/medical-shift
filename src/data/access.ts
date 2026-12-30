@@ -46,7 +46,8 @@ export function openAccess(db: Firestore) {
     deleteDevice: (id: string) => deleteDoc(doc(db, 'devices', id)),
     /** サーバーに、お知らせを送らせる */
     async sendNotice(fid: string, type: 'published' | 'opened' | 'test', month = '', version: number | null = null) {
-      await setDoc(doc(sub(fid, 'notices')), { type, month, version, createdAt: serverTimestamp() })
+      const id = type === 'test' ? doc(sub(fid, 'notices')).id : [type, month, version].filter((x) => x !== null).join('_')
+      await setDoc(doc(sub(fid, 'notices'), id), { type, month, version, createdAt: serverTimestamp() })
     },
     watchNotices(fid: string, next: (n: WithId<NoticeDoc>[]) => void, error: OnError): Unsubscribe {
       return onSnapshot(query(sub(fid, 'notices'), orderBy('createdAt', 'desc'), limit(10)), (s) =>

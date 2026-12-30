@@ -11,7 +11,8 @@ export const push = shallowReactive({ state: 'none' as 'on' | 'off' | 'denied' |
 
 /** 受け取ると決めた人。同じ端末に別の人がログインしても、引き継がない */
 const KEY = 'push'
-let device: string | null = null
+/** 登録番号。通信できずに登録を確かめられなかったときも消せるよう、残しておく */
+const DEVICE = 'push-device'
 
 if (!desktop) {
   addEventListener('beforeinstallprompt', (e) => {
@@ -33,7 +34,7 @@ async function connect(user: User) {
   // 登録番号は、あとから変わることがある
   onRegistered(messaging, (id) => {
     if (auth.currentUser?.uid !== user.uid) return
-    device = id
+    localStorage.setItem(DEVICE, id)
     saving = access.saveDevice(id, user.uid)
     saving.catch(console.error)
   })
@@ -58,9 +59,9 @@ export async function enablePush(user: User) {
 }
 /** 受け取りをやめる。ログアウトの前にも呼ぶ。通信できなくても、この端末の登録は消す */
 export async function disablePush() {
-  const id = device
-  device = null
+  const id = localStorage.getItem(DEVICE)
   localStorage.removeItem(KEY)
+  localStorage.removeItem(DEVICE)
   if (!id) return
   push.state = 'off'
   const { getMessaging, unregister } = await import('firebase/messaging')

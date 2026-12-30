@@ -14,6 +14,8 @@ export interface NotifyDeps {
 }
 interface Message { path: string; /** チャット向け */ text: string; /** スタッフIDごとの、端末向けの文 */ staff: Map<string, string> }
 
+/** 1人が受け取れる端末の数。登録を大量に作って、ほかの人への送信を妨げられないようにする */
+const MAX_DEVICES = 10
 const chunks = <T>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n))
 const dayLabel = (d: Date) => d.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Tokyo' })
 
@@ -29,6 +31,7 @@ async function compose(db: Firestore, fid: string, n: NoticeDoc): Promise<Messag
     const schedule = (await at(`schedules/${n.month}`)).data() as ScheduleDoc | undefined
     if (!schedule) return null // すぐに公開を取り消した
     const log = schedule.changes?.find((c) => c.version === n.version)
+    if (!log && schedule.version !== n.version) return null // 公開していない版
     const staff = log ? Object.entries(log.staff).map(([id, days]): [string, string] => [id, `${label}のあなたの予定が${days.length}日変わりました`])
       : Object.keys(schedule.rows).map((id): [string, string] => [id, `${label}のシフトが公開されました`])
     return { path: `/shifts/${n.month}`, staff: new Map(staff),
@@ -54,7 +57,8 @@ async function toDevices({ db, push }: NotifyDeps, fid: string, m: Message) {
   if (!m.staff.size) return { sent: 0, failed: 0 }
   const members = (await db.collection(`facilities/${fid}/members`).get()).docs.map((d) => d.data() as MemberDoc)
   const text = new Map(members.flatMap((x) => (x.staffId && m.staff.has(x.staffId) ? [[x.uid, m.staff.get(x.staffId)!]] : [])))
-  const found = await Promise.all(chunks([...text.keys()], 30).map((uids) => db.collection('devices').where('uid', 'in', uids).get()))
+  const found = await Promise.all([...text.keys()].map((uid) =>
+    db.collection('devices').where('uid', '==', uid).orderBy('updatedAt', 'desc').limit(MAX_DEVICES).get()))
   const devices = found.flatMap((s) => s.docs)
   let sent = 0
   for (const part of chunks(devices, 500)) {
@@ -104,10 +108,12 @@ export async function sendNotice(deps: NotifyDeps, fid: string, id: string) {
 export async function remind(db: Firestore, now: Date) {
   const day = 86_400_000
   const periods = await db.collectionGroup('periods').where('deadline', '>', new Date(now.getTime() + day)).where('deadline', '<=', new Date(now.getTime() + 2 * day)).get()
-  await Promise.all(periods.docs.map(async (d) => {
+  const results = await Promise.allSettled(periods.docs.filter((d) => /^\d{4}-(0[1-9]|1[0-2])$/.test(d.id)).map(async (d) => {
     const facility = d.ref.parent.parent!, deadline = (d.data() as unknown as Record<keyof PeriodDoc, { toMillis(): number }>).deadline
     const notice: NoticeDoc = { type: 'remind', month: d.id, version: null, createdAt: now }
     await facility.collection('notices').doc(`remind_${d.id}_${deadline.toMillis()}`).create(notice)
       .catch((e) => { if (e?.code !== 6) throw e }) // 6: すでにある（同じ締切では1回だけ）
   }))
+  // 1つの病院で失敗しても、ほかの病院には送る
+  for (const r of results) if (r.status === 'rejected') console.error(r.reason)
 }

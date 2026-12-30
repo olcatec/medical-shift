@@ -64,6 +64,17 @@ describe('お知らせ', () => {
     expect(text).not.toMatch(/技士|急病/)
     expect(post.mock.calls[0]![1]).toMatchObject({ method: 'POST', redirect: 'error' })
   })
+  it('公開していない版の合図では送らず、1人の端末は新しい10台までにする', async () => {
+    await publish(1)
+    await run({ type: 'published', version: 9 })
+    expect(push).not.toHaveBeenCalled()
+    const batch = db.batch()
+    for (let i = 0; i < 30; i++) batch.set(db.doc(`devices/${device(`old${i}`)}`), { uid: device('s1'), updatedAt: new Date(1000 + i) })
+    await batch.commit()
+    await run({ type: 'published', version: 1 }, 'n2')
+    expect(to().filter((x) => x !== 'd2')).toHaveLength(10)
+    expect(to()).toContain('d1a')
+  })
   it('同じ合図が2回届いても、1回だけ送る', async () => {
     await publish(1)
     await f('notices/n').set({ type: 'published', month: '2027-02', version: 1, createdAt: new Date() })
