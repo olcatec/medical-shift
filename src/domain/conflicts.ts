@@ -1,8 +1,8 @@
-import type { Problem } from './types.ts'
+import type { Problem, Section } from './types.ts'
 
 export interface Conflict {
   code: 'off-after-night' | 'off-locked' | 'lock-after-night' | 'lock-unskilled' | 'lock-night-ineligible' | 'lock-night-day'
-    | 'lock-night-gap' | 'lock-oncall' | 'consecutive'
+    | 'lock-night-gap' | 'lock-oncall' | 'lock-removed' | 'consecutive'
   staffId: string
   day: number
 }
@@ -24,7 +24,10 @@ export function findConflicts(p: Problem): Conflict[] {
       if (after && off.has(d)) add('off-after-night', d)
       if ((works || lock?.onCall) && off.has(d)) add('off-locked', d)
       if (works && after) add('lock-after-night', d)
-      if (lock?.sectionId && (s.skills[lock.sectionId] ?? 0) === 0) add('lock-unskilled', d)
+      const removed = (id: string, ok: (k: Section) => boolean) => !p.sections.some((k) => k.id === id && ok(k))
+      if ((lock?.sectionId && removed(lock.sectionId, () => true))
+        || (lock?.onCall && removed(lock.onCall, (k) => (k.onCall?.need[day.kind] ?? 0) > 0))) add('lock-removed', d)
+      else if (lock?.sectionId && (s.skills[lock.sectionId] ?? 0) === 0) add('lock-unskilled', d)
       if (lock?.night && !s.canNight) add('lock-night-ineligible', d)
       if (lock?.night) {
         // 平日の当直は、設定に応じて日勤とあわせるか、当直だけにする
@@ -34,7 +37,8 @@ export function findConflicts(p: Problem): Conflict[] {
       }
       if (lock?.onCall && (!s.canOnCall || lock.night || after || (s.skills[lock.onCall] ?? 0) < 2)) add('lock-oncall', d)
       run = works || after ? run + 1 : 0
-      if (run > p.maxConsecutive) add('consecutive', d)
+      const last = run + (d === p.days.length - 1 && lock?.night ? 1 : 0)
+      if (last > p.maxConsecutive && !(d === 0 && after)) add('consecutive', d)
     })
   }
   return out

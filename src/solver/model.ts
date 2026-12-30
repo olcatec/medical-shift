@@ -123,9 +123,17 @@ export function buildModel(p: Problem): Built {
     // 連勤の上限: 連続する (上限+1) 日に必ず休みを含める
     const span = p.maxConsecutive + 1
     for (let d = -(carry?.consecutive ?? 0); d + span <= D; d++) {
+      // 前月末の当直による初日の明けは、今月では避けられない
+      if (d + span === 1 && carry?.daysSinceNight === 1) continue
       const terms: Term[] = []
       for (let t = Math.max(d, 0); t < d + span; t++) terms.push([off[i]![t]!, 1])
       row(terms, 1, Infinity)
+    }
+    // 月末の当直は翌月の初日が明けになるため、その日も含めて上限に収める
+    if (s.canNight && D - p.maxConsecutive >= -(carry?.consecutive ?? 0)) {
+      const terms: Term[] = [[night[i]![D - 1]!, -1]]
+      for (let t = Math.max(D - p.maxConsecutive, 0); t < D; t++) terms.push([off[i]![t]!, 1])
+      row(terms, 0, Infinity)
     }
 
     // 当直の間隔

@@ -71,7 +71,7 @@ const submit = () => run(() => store.commit([{ type: 'set', collection: 'request
     <p v-if="error" class="error mt-2" role="alert">{{ error }}</p>
     <div v-if="editable" class="mt-3 flex items-center gap-3">
       <button class="btn-primary" :disabled="busy || (!dirty && saved !== null)" @click="submit">{{ saved ? '変更を提出' : '提出' }}</button>
-      <span class="note" role="status">{{ dirty ? '未提出の変更があります' : saved ? '提出済みです' : '希望がない場合も提出してください' }}</span>
+      <span class="note" role="status">{{ session.pending ? '送信中です…' : dirty ? '未提出の変更があります' : saved ? '提出済みです' : '希望がない場合も提出してください' }}</span>
     </div>
   </section>
 </template>

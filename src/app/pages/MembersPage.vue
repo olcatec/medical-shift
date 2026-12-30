@@ -11,10 +11,10 @@ const { store, facility } = session.current!
 const fid = session.current!.facilityId!
 const { busy, error, run } = useTask()
 
-const members = shallowRef<MemberDoc[]>([])
+const members = shallowRef<MemberDoc[]>()
 const requests = shallowRef<JoinRequestDoc[]>([])
 const invites = shallowRef<WithId<InviteDoc>[]>([])
-const staff = shallowRef<WithId<StaffDoc>[]>([])
+const staff = shallowRef<WithId<StaffDoc>[]>()
 const copied = ref('')
 const fail = (e: Error) => { error.value = describeError(e) }
 const stops = [
@@ -25,23 +25,27 @@ const stops = [
 ]
 onUnmounted(() => { for (const stop of stops) stop() })
 
-const linked = computed(() => new Set(members.value.map((m) => m.staffId)))
-const selectable = (own: string | null) => staff.value.filter((s) => s.id === own || (s.active && !linked.value.has(s.id)))
+const linked = computed(() => new Set((members.value ?? []).map((m) => m.staffId)))
+const selectable = (own: string | null) => (staff.value ?? []).filter((s) => s.id === own || (s.active && !linked.value.has(s.id)))
 const url = (code: string) => `${location.origin}/join/${fid}/${code}`
 
-// 同じ氏名のスタッフがいれば、それを初期値にする
-const choices = reactive<Record<string, { role: Role; staff: string }>>({})
-const choice = (r: JoinRequestDoc) => choices[r.uid] ??= {
-  role: 'staff', staff: selectable(null).find((s) => s.name === r.name)?.id ?? NEW,
+// 管理者が選ぶまでは、同じ氏名のスタッフがいればそれを選んでおく。一覧の更新にも合わせる
+const picked = reactive<Record<string, { role?: Role; staff?: string }>>({})
+const pick = (r: JoinRequestDoc, change: { role?: Role; staff?: string }) => { picked[r.uid] = { ...picked[r.uid], ...change } }
+const choice = (r: JoinRequestDoc) => {
+  const { role = 'staff', staff } = picked[r.uid] ?? {}
+  const free = selectable(null)
+  const valid = staff !== undefined && (staff === NEW || staff === '' || free.some((s) => s.id === staff))
+  return { role, staff: valid ? staff : free.find((s) => s.name === r.name)?.id ?? NEW }
 }
 const approve = (r: JoinRequestDoc) => run(async () => {
   const c = choice(r)
   let staffId: string | null = c.staff || null
   if (c.staff === NEW) {
     staffId = store.newId()
-    const order = Math.max(0, ...staff.value.map((s) => s.order)) + 1
+    const order = Math.max(0, ...staff.value!.map((s) => s.order)) + 1
     await store.commit([{ type: 'set', collection: 'staff', id: staffId, data: { name: r.name, order, active: true } }])
-    c.staff = staffId // 承認だけ失敗したとき、やり直しで二重登録しないため
+    pick(r, { staff: staffId }) // 承認だけ失敗したとき、やり直しで二重登録しないため
   }
   await access.approve(fid, r, c.role, staffId)
 })
@@ -58,14 +62,14 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
   <h1 class="title">メンバーと招待</h1>
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
 
-  <section v-if="requests.length" class="card mb-4" aria-label="参加申請">
+  <section v-if="requests.length && members && staff" class="card mb-4" aria-label="参加申請">
     <h2 class="mb-2 font-bold">参加申請</h2>
     <div v-for="r in requests" :key="r.uid" class="flex flex-wrap items-center gap-2 py-2">
       <span class="min-w-48 flex-1">{{ r.name }}<span class="note ml-2">{{ r.email }}</span></span>
-      <select v-model="choice(r).role" class="input" aria-label="権限">
+      <select class="input" aria-label="権限" :value="choice(r).role" @change="pick(r, { role: value($event) as Role })">
         <option v-for="(label, role) in ROLES" :key="role" :value="role">{{ label }}</option>
       </select>
-      <select v-model="choice(r).staff" class="input" aria-label="対応するスタッフ">
+      <select class="input" aria-label="対応するスタッフ" :value="choice(r).staff" @change="pick(r, { staff: value($event) })">
         <option :value="NEW">スタッフとして新しく登録</option>
         <option v-for="s in selectable(null)" :key="s.id" :value="s.id">{{ s.name }}</option>
         <option value="">シフトに入らない</option>

@@ -41,6 +41,7 @@ const previous = computed(() => beforePublished.value?.rows ?? beforeDraft.value
 const problem = computed(() => loading.value || !settings.value ? null : buildProblem({
   month: month.value, staff: staff.value!, skills: skills.value!, settings: settings.value, affinities: affinities.value!,
   period: period.value!, requests: requests.value!, previous: previous.value, rows: draft.value?.rows ?? {}, locks: draft.value?.locks ?? {},
+  keepInactive: month.value <= thisMonth(),
 }))
 const plan = computed(() => (problem.value && draft.value ? planOf(problem.value, draft.value.rows) : null))
 const rows = computed(() => (plan.value ? rowsOf(problem.value!, plan.value) : {}))
@@ -56,12 +57,19 @@ const focus = shallowRef<Issue | null>(null)
 const showAll = ref(false)
 const notice = ref('')
 const conflicts = ref<string[]>([])
-watch(month, () => { focus.value = null; notice.value = ''; conflicts.value = []; showAll.value = false; auto.cancel() })
+const editing = ref<{ staffId: string; day: number } | null>(null)
+watch(month, () => { editing.value = null; focus.value = null; notice.value = ''; conflicts.value = []; showAll.value = false; auto.cancel() })
 
 const saveDraft = (rows: Rows, locks: DraftDoc['locks']) =>
   store.commit([{ type: 'set', collection: 'drafts', id: month.value, data: { rows, locks, updatedAt: new Date() } }])
 
+// 作成が終わると表が置き換わるため、その間の手直しは受け付けない
+const creating = ref(false)
 const create = () => run(async () => {
+  creating.value = true
+  try { await createDraft() } finally { creating.value = false }
+})
+async function createDraft() {
   const p = problem.value!, target = month.value
   notice.value = ''
   focus.value = null
@@ -75,10 +83,9 @@ const create = () => run(async () => {
   if (!result.plan) throw new Error('時間内に案を作れませんでした。固定した予定を減らして、もう一度お試しください')
   await saveDraft(rowsOf(p, result.plan), locks)
   notice.value = result.status === 'optimal' ? '作成しました' : '時間内に見つかった最も良い案です。もう一度作成すると改善することがあります'
-})
+}
 
 // 手直し
-const editing = ref<{ staffId: string; day: number } | null>(null)
 const editingStaff = computed(() => problem.value?.staff.find((s) => s.id === editing.value?.staffId))
 const isLocked = (id: string, day: number) => draft.value?.locks[id]?.includes(day) ?? false
 function applyEdit(cell: Cell, locked: boolean) {
@@ -91,7 +98,7 @@ function applyEdit(cell: Cell, locked: boolean) {
     rowsOf(problem.value!, planOf(problem.value!, { ...rows.value, [staffId]: cells })),
     { ...draft.value!.locks, [staffId]: locked ? [...others, day] : others }))
 }
-const lockCount = computed(() => problem.value?.locks.length ?? 0)
+const lockCount = computed(() => problem.value?.locks.filter((l) => isLocked(l.staffId, l.day)).length ?? 0)
 const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予定はそのまま残ります。')) void run(() => saveDraft(rows.value, {})) }
 
 // 公開
@@ -172,8 +179,8 @@ const footer = computed(() => {
     <template v-if="plan">
       <h1 class="hidden text-lg font-bold print:block">{{ monthLabel(month) }} シフト</h1>
       <section class="card mb-4 print:border-0 print:p-0" aria-label="シフト表">
-        <p class="note mb-2 print:hidden">欄を押すと変更できます。右上の印は本人の希望、🔒は固定した予定です。</p>
-        <ScheduleTable editable :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows"
+        <p class="note mb-2 print:hidden">{{ creating ? '作成が終わるまで変更できません。' : '欄を押すと変更できます。' }}右上の印は本人の希望、🔒は固定した予定です。</p>
+        <ScheduleTable :editable="!creating" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows"
           :locks="draft!.locks" :requests="requestDays" :focus="focus" @cell="(staffId, day) => { editing = { staffId, day } }">
           <template #footer>
             <tfoot class="print:hidden">
@@ -200,6 +207,6 @@ const footer = computed(() => {
     </template>
 
     <CellDialog v-if="editing && editingStaff" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :staff="editingStaff" :day="problem.days[editing.day]!"
-      :cell="rows[editing.staffId]![editing.day]!" :locked="isLocked(editing.staffId, editing.day)" @save="applyEdit" @close="editing = null" />
+      :cell="rows[editing.staffId]![editing.day]!" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @close="editing = null" />
   </template>
 </template>

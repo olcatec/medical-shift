@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { sendEmailVerification } from 'firebase/auth'
-import { onUnmounted, ref, shallowRef } from 'vue'
+import { onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { OwnerInviteDoc, WithId } from '../../data/schema.ts'
 import { selectFacility, session, useCloud } from '../session.ts'
 import { describeError, useTask } from '../useTask.ts'
@@ -22,9 +22,13 @@ function watchInvites() {
   }
 }
 watchInvites()
-void run(() => Promise.all((session.memberships ?? []).map(async (m) => {
-  names.value[m.facilityId] = (await access.getFacility(m.facilityId))?.name ?? ''
-})))
+// 所属の一覧は、この画面を開いた後に届くことがある
+watch(() => session.memberships, (list) => {
+  for (const { facilityId: id } of list ?? []) {
+    if (names.value[id] !== undefined) continue
+    access.getFacility(id).then((f) => { names.value[id] = f?.name ?? '' }, (e) => { error.value = describeError(e) })
+  }
+}, { immediate: true })
 
 const send = () => run(async () => { await sendEmailVerification(user); sent.value = true })
 const recheck = () => run(async () => {

@@ -89,6 +89,7 @@ export function describeConflict(c: Conflict, p: Problem): string {
     'lock-night-day': p.night.includesDay ? `${who}の固定された当直に、日中の部門が入っていません` : `${who}は当直と日中の勤務が両方固定されています`,
     'lock-night-gap': `${who}の固定された当直の間隔が短すぎます`,
     'lock-oncall': `${who}の固定されたオンコールは、設定や習熟度に合いません`,
+    'lock-removed': `${who}の固定された部門かオンコールは、今の設定にありません。固定を外すか、選び直してください`,
     consecutive: `${who}の固定された勤務が、連勤の上限を超えています`,
   }[c.code]}`
 }

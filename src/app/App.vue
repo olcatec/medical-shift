@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { signOut } from 'firebase/auth'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FacilityPicker from './pages/FacilityPicker.vue'
 import LoginPage from './pages/LoginPage.vue'
@@ -11,6 +11,16 @@ const SOURCE_URL = 'https://github.com/olcatec/medical-shift'
 const sourceUrl = computed(() => (session.mode === 'cloud' && session.phase !== 'loading' && session.phase !== 'failed' && useCloud().config.sourceUrl) || SOURCE_URL)
 const allowed = computed(() =>
   route.meta.needs === 'admin' ? isAdmin.value : route.meta.needs === 'planner' ? isPlanner.value : true)
+
+// 保存がサーバーに届く前に画面を閉じると、変更が失われる
+const unsent = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(() => session.pending > 0, (waiting) => {
+  clearTimeout(timer)
+  if (waiting) timer = setTimeout(() => { unsent.value = true }, 3000)
+  else unsent.value = false
+})
+addEventListener('beforeunload', (e) => { if (session.pending > 0) e.preventDefault() })
 </script>
 
 <template>
@@ -37,6 +47,7 @@ const allowed = computed(() =>
         <button class="btn" @click="signOut(useCloud().auth)">ログアウト</button>
       </div>
     </header>
+    <p v-if="unsent" class="bg-amber-100 px-4 py-2 text-sm print:hidden" role="alert">変更をまだ送信できていません。通信を確認し、送信が終わるまでこの画面を閉じないでください。</p>
     <main class="mx-auto max-w-7xl p-4">
       <RouterView v-if="route.meta.public" />
       <p v-else-if="session.phase === 'loading'" class="note">読み込み中…</p>

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import type { Cell, Day, Problem, Staff } from '../../domain/types.ts'
 
-const props = defineProps<{ problem: Problem; staff: Staff; day: Day; cell: Cell; locked: boolean }>()
+const props = defineProps<{ problem: Problem; staff: Staff; day: Day; cell: Cell; locked: boolean; busy: boolean }>()
 const emit = defineEmits<{ save: [cell: Cell, locked: boolean]; close: [] }>()
 const LEVELS = ['未経験', '研修中', '独り立ち', 'リーダー']
 
@@ -45,7 +45,7 @@ const save = () => emit('save', { sectionId: sectionId.value, night: night.value
         <select v-model="onCall" class="input" :disabled="night" @change="locked = true"><option :value="null">なし</option><option v-for="k in callSections" :key="k.id" :value="k.id">{{ k.name }}</option></select></label>
       <label class="flex items-center gap-2"><input v-model="locked" type="checkbox" class="size-5" />固定する（再作成しても変えない）</label>
       <p v-if="needsSection" class="error">平日の当直は、日中の部門も選んでください</p>
-      <div class="flex gap-2"><button class="btn-primary" :disabled="needsSection">決定</button><button type="button" class="btn" @click="emit('close')">やめる</button></div>
+      <div class="flex gap-2"><button class="btn-primary" :disabled="needsSection || busy">決定</button><button type="button" class="btn" @click="emit('close')">やめる</button></div>
     </form>
     <button v-if="cell.after" class="btn" @click="emit('close')">閉じる</button>
   </dialog>

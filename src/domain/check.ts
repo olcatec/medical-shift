@@ -63,7 +63,9 @@ export function check(p: Problem, plan: Plan): Issue[] {
         add('error', 'oncall-invalid', d, [s.id], 1, c.onCall)
       }
       run = isOff(c) ? 0 : run + 1
-      if (run > p.maxConsecutive) add('error', 'consecutive', d, [s.id])
+      // 月末の当直は、翌月の初日の明けまで数える。前月末の当直による初日の明けは、今月では避けられない
+      const last = run + (d === cells.length - 1 && c.night ? 1 : 0)
+      if (last > p.maxConsecutive && !(d === 0 && shouldBeAfter)) add('error', 'consecutive', d, [s.id])
     })
     const offs = cells.filter(isOff).length
     if (p.offTarget - offs > p.maxOffCut) add('warn', 'off-cut-over', null, [s.id], p.offTarget - offs)

@@ -141,8 +141,15 @@ try {
   await staff.getByRole('button', { name: '6日: 休み必須', exact: true }).click()
   await staff.getByText('未提出の変更があります').waitFor()
   await admin.getByText('未入力 2名').waitFor()
+  // 通信できない間は、提出済みと表示しない
+  await staff.context().setOffline(true)
   await staff.getByRole('button', { name: '提出' }).click()
-  await staff.getByText('提出済みです').waitFor()
+  await staff.getByText('送信中です').waitFor()
+  await staff.getByText('変更をまだ送信できていません').waitFor()
+  assert.equal(await staff.getByText('提出済みです').count(), 0)
+  await staff.context().setOffline(false)
+  await staff.getByText('提出済みです').waitFor({ timeout: 40_000 })
+  await staff.getByText('変更をまだ送信できていません').waitFor({ state: 'detached' })
   await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).waitFor()
   await admin.getByRole('button', { name: '技士 花子 6日: できれば休み' }).waitFor()
   await admin.getByText('未入力 1名: 技士 太郎').waitFor()
@@ -209,6 +216,16 @@ try {
     await staff.setViewportSize({ width: 1280, height: 720 })
   }
 
+  // 変更の画面を開いたまま「戻る」を押しても、別の月に持ち越さない
+  await admin.getByRole('button', { name: '次の月' }).click()
+  await admin.getByRole('button', { name: '自動作成' }).waitFor()
+  await admin.getByRole('button', { name: '前の月' }).click()
+  await admin.getByRole('button', { name: /^技士 花子 28日:/ }).click()
+  await dialog.waitFor()
+  await admin.goBack()
+  await admin.getByRole('button', { name: '自動作成' }).waitFor()
+  assert.equal(await dialog.count(), 0)
+
   // 権限の変更は、相手の画面にすぐ反映される
   await admin.getByRole('link', { name: 'メンバーと招待' }).click()
   const row = admin.getByRole('region', { name: 'メンバー' }).locator('div', { hasText: 'hanako@example.com' })
@@ -221,6 +238,21 @@ try {
   admin.on('dialog', (d) => d.accept())
   await row.getByRole('button', { name: '外す' }).click()
   await staff.getByText('まだ病院に参加していません').waitFor()
+
+  // 2つの病院に所属する人が別の端末でログインすると、病院名から選べる
+  const second = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:8080' }, '第二病院', 'nobody@example.com')
+  const { documents } = await (await fetch(`${DOCS}/facilities/${FID}/members`, { headers: { Authorization: 'Bearer owner' } })).json() as
+    { documents: { fields: { uid: { stringValue: string }; email: { stringValue: string } } }[] }
+  const owner = documents.find((d) => d.fields.email.stringValue === 'owner@example.com')!
+  await seed(`facilities/${second}/members/${owner.fields.uid.stringValue}`, owner.fields)
+  const other = await open('other')
+  await other.goto(URL_)
+  await other.getByLabel('メールアドレス').fill('owner@example.com')
+  await other.getByLabel('パスワード').fill('Passw0rd!x')
+  await other.getByRole('button', { name: 'ログイン', exact: true }).click()
+  await other.getByRole('button', { name: 'テスト病院' }).waitFor()
+  await other.getByRole('button', { name: '第二病院' }).click()
+  await other.getByRole('banner').getByText('第二病院').waitFor()
 
   // 病院の停止
   await seed(`facilities/${FID}`, { name: { stringValue: 'テスト病院' }, suspended: { booleanValue: true } })

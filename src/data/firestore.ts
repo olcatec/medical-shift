@@ -14,7 +14,8 @@ export function fromFirestore<T>(v: unknown): T {
   return v as T
 }
 
-export function openFirestoreStore(db: Firestore, facilityId: string): FacilityStore {
+/** onPending には、サーバーにまだ届いていない保存の増減（+1 / -1）を知らせる */
+export function openFirestoreStore(db: Firestore, facilityId: string, onPending = (_: 1 | -1) => {}): FacilityStore {
   const col = (name: string) => collection(db, 'facilities', facilityId, name)
   const decode = (id: string, data: DocumentData) => ({ ...fromFirestore<object>(data), id }) as never
   const fail = (e: Error) => console.error(e)
@@ -31,7 +32,12 @@ export function openFirestoreStore(db: Firestore, facilityId: string): FacilityS
         if (w.type === 'delete') batch.delete(ref)
         else batch.set(ref, plain(w.data))
       }
-      await batch.commit()
+      onPending(1)
+      try {
+        await batch.commit()
+      } finally {
+        onPending(-1)
+      }
     },
   }
 }

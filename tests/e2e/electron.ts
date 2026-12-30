@@ -115,6 +115,30 @@ try {
   await page.getByRole('link', { name: '休暇希望', exact: true }).click()
   await page.getByRole('button', { name: '技士 二郎 3日: 休み必須' }).waitFor()
 
+  // 保存を待たずに続けてタップしても、途中の状態に戻らない
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByRole('button', { name: '技士 三郎 透析: 未経験' }).evaluate(async (b: HTMLElement) => {
+    for (let i = 0; i < 3; i++) { b.click(); await new Promise((r) => setTimeout(r, 3)) }
+  })
+  await page.getByRole('button', { name: '技士 三郎 透析: リーダー' }).waitFor()
+  await page.getByRole('button', { name: '技士 三郎 透析: リーダー' }).evaluate((b: HTMLElement) => b.click())
+  await page.getByRole('button', { name: '技士 三郎 透析: 未経験' }).waitFor()
+  // 氏名の変更の直後に別の氏名を変えても、両方残る
+  await page.evaluate(() => {
+    for (const [from, to] of [['技士 二郎', '技士 次郎'], ['技士 三郎', '技士 三朗']]) {
+      const input = document.querySelector<HTMLInputElement>(`[aria-label="${from}の氏名"]`)!
+      input.value = to!
+      input.dispatchEvent(new Event('change'))
+    }
+  })
+  await page.getByLabel('技士 次郎の氏名').waitFor()
+  await page.getByLabel('技士 三朗の氏名').fill('技士 三郎')
+  await page.getByLabel('技士 三朗の氏名').blur()
+  await page.getByLabel('技士 次郎の氏名').fill('技士 二郎')
+  await page.getByLabel('技士 次郎の氏名').blur()
+  await page.getByLabel('技士 二郎の氏名').waitFor()
+  await page.getByLabel('技士 三郎の氏名').waitFor()
+
   // 自動作成と手直し
   page.on('dialog', (d) => d.accept())
   await page.getByRole('link', { name: 'シフト作成' }).click()
@@ -153,6 +177,14 @@ try {
   await click('自動作成')
   await page.getByText('作成しました').waitFor({ timeout: 90_000 })
   assert.equal(await page.getByText(/^違反:/).count(), 0)
+  // 作成中の手直しは受け付けない。中止すると再びできる
+  const cell = page.getByRole('button', { name: /^スタッフ30 1日:/ })
+  await cell.waitFor()
+  await click('作り直す')
+  await page.getByText('作成が終わるまで変更できません').waitFor()
+  assert.equal(await cell.count(), 0)
+  await click('中止')
+  await cell.waitFor()
   await click('デモを終える')
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('技士 一郎の氏名').waitFor()

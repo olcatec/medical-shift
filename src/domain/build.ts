@@ -43,13 +43,15 @@ export interface Source {
   rows: Rows
   /** 固定した日（0始まり）。再作成しても変えない */
   locks: Record<string, number[]>
+  /** 終わった月と今月は true。休止にした人の記録を消さずに残す */
+  keepInactive?: boolean
 }
 
 /** 保存されているデータから、自動作成と検算に渡す問題を組み立てる */
 export function buildProblem(s: Source): Problem {
   const days = daysOfMonth(s.month)
   const skills = new Map(s.skills.map((x) => [x.id, x]))
-  const staff = s.staff.filter((x) => x.active).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)).map((x) => {
+  const staff = s.staff.filter((x) => x.active || (s.keepInactive && s.rows[x.id])).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)).map((x) => {
     const k = skills.get(x.id)
     return {
       id: x.id, name: x.name, skills: k?.levels ?? {},
@@ -58,8 +60,11 @@ export function buildProblem(s: Source): Problem {
   })
   const ids = new Set(staff.map((x) => x.id))
   const carry = Object.fromEntries(staff.map((x) => [x.id, carryFrom(s.previous?.[x.id])]))
+  const inactive = new Set(s.staff.filter((x) => !x.active).map((x) => x.id))
+  // 当直の人数を減らしたとき、満たせない条件が残らないようにする
+  const nightSkills = s.settings.night.skills.map((r) => ({ ...r, count: Math.min(r.count, s.settings.night.need) })).filter((r) => r.count > 0)
   const base = {
-    days, staff, carry, sections: s.settings.sections, night: s.settings.night, maxConsecutive: s.settings.maxConsecutive,
+    days, staff, carry, sections: s.settings.sections, night: { ...s.settings.night, skills: nightSkills }, maxConsecutive: s.settings.maxConsecutive,
     maxOffCut: s.settings.maxOffCut ?? DEFAULT_MAX_OFF_CUT, offTarget: s.period?.offTarget ?? defaultOffTarget(s.month),
     affinities: s.affinities.filter((a) => ids.has(a.a) && ids.has(a.b)).map(({ a, b, strength }) => ({ a, b, strength })),
     requests: s.requests.filter((r) => ids.has(r.staffId)).flatMap((r) => Object.entries(r.days)
@@ -69,7 +74,7 @@ export function buildProblem(s: Source): Problem {
   const plan = planOf({ ...base, locks: [] }, s.rows)
   return {
     ...base,
-    locks: staff.flatMap((x, i) => (s.locks[x.id] ?? [])
+    locks: staff.flatMap((x, i) => (inactive.has(x.id) ? days.map((_, d) => d) : s.locks[x.id] ?? []) // 休止にした人の予定は変えない
       .filter((d) => d < days.length && !plan[i]![d]!.after) // 明けは前日の当直で決まる
       .map((day) => {
         const { sectionId, night, onCall } = plan[i]![day]!

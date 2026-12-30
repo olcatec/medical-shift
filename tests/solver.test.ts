@@ -1,6 +1,7 @@
 import loadHighs, { type Highs } from 'highs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { check, isOff } from '../src/domain/check.ts'
+import { findConflicts } from '../src/domain/conflicts.ts'
 import type { Plan, Problem } from '../src/domain/types.ts'
 import { solve } from '../src/solver/solve.ts'
 import { small } from './helpers.ts'
@@ -130,6 +131,24 @@ describe('自動作成', () => {
     expect(plan![2]![2]).toMatchObject({ sectionId: 'a', night: true })
     expect(plan![1]![0]!.after).toBe(true)
     expect(isOff(plan![3]![0]!)).toBe(true)
+  })
+
+  it('月末の当直は、翌月の初日の明けまで連勤に数える', () => {
+    // 最終日の当直を固定する。上限5日なので、最終日までの連勤は4日以内になる
+    const p = small({ offTarget: 1, locks: [{ staffId: 's2', day: 6, sectionId: 'a', night: true, onCall: null }] })
+    p.sections[0]!.demand.weekday = { need: 5, leaders: 0 }
+    const { plan } = run(p)
+    expect(errors(p, plan!)).toEqual([])
+    expect(plan![2]!.slice(2).some(isOff)).toBe(true)
+  })
+
+  it('前月末の当直で上限を超えていても、次の日を休みにして作成できる', () => {
+    const p = small({ carry: { s1: { consecutive: 5, daysSinceNight: 1 } } })
+    expect(findConflicts(p)).toEqual([])
+    const { plan } = run(p)
+    expect(errors(p, plan!)).toEqual([])
+    expect(plan![1]![0]!.after).toBe(true)
+    expect(isOff(plan![1]![1]!)).toBe(true)
   })
 
   it('必須条件が矛盾したら案を返さない', () => {

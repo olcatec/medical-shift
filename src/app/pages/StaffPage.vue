@@ -16,18 +16,26 @@ const name = ref('')
 const sorted = computed(() => [...(staff.value ?? [])].sort(byOrder))
 const active = computed(() => sorted.value.filter((s) => s.active))
 
-const save = ({ id, ...data }: WithId<StaffDoc>) => run(() => store.commit([{ type: 'set', collection: 'staff', id, data }]))
+// 続けて操作しても失わないよう、順番に保存する。内容は、直前の保存が済んでから決める
+let last: Promise<unknown> = Promise.resolve()
+function save(make: () => WithId<StaffDoc>): Promise<boolean> {
+  const job = last.then(() => run(() => {
+    const { id, ...data } = make()
+    return store.commit([{ type: 'set', collection: 'staff', id, data }])
+  }))
+  last = job
+  return job
+}
+const change = (id: string, part: Partial<StaffDoc>) => save(() => ({ ...staff.value!.find((s) => s.id === id)!, ...part }))
 async function add() {
-  const order = Math.max(0, ...sorted.value.map((s) => s.order)) + 1
   const added = name.value
   name.value = '' // 保存を待つ間に、次の氏名を入力できるようにする
-  if (!(await save({ id: store.newId(), name: added, order, active: true }))) name.value ||= added
+  if (!(await save(() => ({ id: store.newId(), name: added, order: Math.max(0, ...sorted.value.map((s) => s.order)) + 1, active: true })))) name.value ||= added
 }
-function rename(s: WithId<StaffDoc>, e: Event) {
+async function rename(s: WithId<StaffDoc>, e: Event) {
   const input = e.target as HTMLInputElement
   const next = input.value.trim()
-  if (next && next !== s.name) void save({ ...s, name: next })
-  else input.value = s.name
+  if (!next || next === s.name || !(await change(s.id, { name: next }))) input.value = s.name
 }
 </script>
 
@@ -51,10 +59,10 @@ function rename(s: WithId<StaffDoc>, e: Event) {
       <ul class="divide-y divide-slate-100">
         <li v-for="s in sorted" :key="s.id" class="flex items-center gap-3 py-2" :class="{ 'opacity-60': !s.active }">
           <input class="input flex-1" :value="s.name" :aria-label="`${s.name}の氏名`" maxlength="100" @change="rename(s, $event)" />
-          <button class="btn" :disabled="busy" @click="save({ ...s, active: !s.active })">{{ s.active ? '休止にする' : '再開する' }}</button>
+          <button class="btn" :disabled="busy" @click="change(s.id, { active: !s.active })">{{ s.active ? '休止にする' : '再開する' }}</button>
         </li>
       </ul>
-      <p class="note mt-3">休止にしたスタッフはシフト作成の対象から外れます。過去のシフトは残ります。</p>
+      <p class="note mt-3">休止にしたスタッフはシフト作成の対象から外れます。終わった月と今月のシフトは残ります。</p>
     </section>
   </template>
 </template>

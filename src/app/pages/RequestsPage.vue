@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { cycleRequest, REQUEST_LABEL, REQUEST_MARK } from '../../domain/requests.ts'
 import NumberField from '../components/NumberField.vue'
 import { session } from '../session.ts'
 import { byOrder, useData } from '../useData.ts'
-import { describeError, useTask } from '../useTask.ts'
+import { useOptimistic } from '../useOptimistic.ts'
+import { useTask } from '../useTask.ts'
 
 const { store, collection, document: watchDocument, loadError } = useData()
 const { busy, error, run } = useTask()
@@ -42,22 +43,13 @@ const copied = ref(false)
 watch(message, () => { copied.value = false })
 const copy = () => run(async () => { await navigator.clipboard.writeText(message.value); copied.value = true })
 
-// 希望の一覧。続けてタップできるよう、保存を待たずに反映する
-const edited = reactive<Record<string, RequestDoc['days']>>({})
-watch(requests, (v) => {
-  for (const id of Object.keys(edited)) delete edited[id]
-  for (const r of v ?? []) edited[r.staffId] = r.days
-}, { immediate: true })
-const waiting = computed(() => active.value.filter((s) => !edited[s.id]))
+// 希望の一覧
+const { values, save } = useOptimistic<RequestDoc['days']>(() => Object.fromEntries((requests.value ?? []).map((r) => [r.id, r.days])), error)
+const daysOf = (staffId: string) => values[`${month.value}_${staffId}`]
+const waiting = computed(() => active.value.filter((s) => !daysOf(s.id)))
 function tap(staffId: string, day: number) {
-  const before = edited[staffId], next = cycleRequest(before ?? {}, day)
-  edited[staffId] = next
-  error.value = ''
-  store.commit([{ type: 'set', collection: 'requests', id: `${month.value}_${staffId}`, data: { month: month.value, staffId, days: next } }])
-    .catch((e) => {
-      if (edited[staffId] === next) { if (before) edited[staffId] = before; else delete edited[staffId] }
-      error.value = describeError(e)
-    })
+  const id = `${month.value}_${staffId}`, data = { month: month.value, staffId, days: cycleRequest(daysOf(staffId) ?? {}, day) }
+  void save(id, data.days, () => store.commit([{ type: 'set', collection: 'requests', id, data }]))
 }
 const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
 </script>
@@ -104,8 +96,8 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
             <tr v-for="s in active" :key="s.id">
               <th class="sticky left-0 whitespace-nowrap bg-white pr-3 text-left font-medium">{{ s.name }}</th>
               <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 p-0" :class="{ 'bg-slate-100': d.kind !== 'weekday' }">
-                <button type="button" class="h-8 w-full cursor-pointer" :aria-label="`${s.name} ${i + 1}日: ${edited[s.id]?.[i + 1] ? REQUEST_LABEL[edited[s.id]![i + 1]!] : 'なし'}`"
-                  @click="tap(s.id, i + 1)">{{ edited[s.id]?.[i + 1] ? REQUEST_MARK[edited[s.id]![i + 1]!] : '' }}</button>
+                <button type="button" class="h-8 w-full cursor-pointer" :aria-label="`${s.name} ${i + 1}日: ${daysOf(s.id)?.[i + 1] ? REQUEST_LABEL[daysOf(s.id)![i + 1]!] : 'なし'}`"
+                  @click="tap(s.id, i + 1)">{{ daysOf(s.id)?.[i + 1] ? REQUEST_MARK[daysOf(s.id)![i + 1]!] : '' }}</button>
               </td>
             </tr>
           </tbody>

@@ -50,6 +50,24 @@ describe('保存データからの組み立て', () => {
     expect(p.offTarget).toBe(10) // 土日8日＋建国記念の日＋天皇誕生日
     expect(p.maxOffCut).toBe(2)
   })
+  it('休止にした人の記録は、終わった月と今月では残し、再作成しても変えない', () => {
+    const s = source({ rows: { s0: [day, night], s1: [day] }, locks: { s1: [0] } })
+    s.staff[0]!.active = false
+    s.staff[2]!.active = false // この月の記録がない人
+    expect(buildProblem(s).staff.map((x) => x.id)).not.toContain('s0')
+    const p = buildProblem({ ...s, keepInactive: true })
+    expect(p.staff.map((x) => x.id)).toContain('s0')
+    expect(p.staff.map((x) => x.id)).not.toContain('s2')
+    expect(p.locks.filter((l) => l.staffId === 's0')).toHaveLength(27) // 28日のうち、明けの1日を除く
+    expect(p.locks.filter((l) => l.staffId === 's1')).toHaveLength(1)
+  })
+  it('当直を減らすと、満たせなくなった当直者の条件も減らす', () => {
+    const s = source()
+    s.settings.night.skills = [{ sectionId: 'icu', minLevel: 2, count: 2 }]
+    expect(buildProblem(s).night.skills).toEqual([{ sectionId: 'icu', minLevel: 2, count: 1 }])
+    s.settings.night.need = 0
+    expect(buildProblem(s).night.skills).toEqual([])
+  })
   it('組み立てた問題を解き、固定と前月からの引き継ぎを守って保存形式へ戻せる', async () => {
     const s = source({ previous: { s2: [day, night] }, rows: { s3: [rest, rest, night] }, locks: { s3: [2] } })
     const p = buildProblem(s)

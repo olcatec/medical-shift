@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { ref } from 'vue'
 import type { SkillDoc, StaffDoc, WithId } from '../../data/schema.ts'
 import type { Level, Section } from '../../domain/types.ts'
 import { session } from '../session.ts'
-import { describeError } from '../useTask.ts'
+import { useOptimistic } from '../useOptimistic.ts'
 
 const props = defineProps<{ staff: WithId<StaffDoc>[]; skills: WithId<SkillDoc>[]; sections: Section[]; hasNight: boolean; hasOnCall: boolean }>()
 const LEVELS = ['未経験', '研修中', '独り立ち', 'リーダー']
@@ -11,19 +11,12 @@ const COLORS = ['bg-white text-slate-400', 'bg-amber-100', 'bg-teal-100', 'bg-te
 const { store } = session.current!
 const error = ref('')
 
-// 続けて素早くタップできるよう、保存を待たずに画面へ反映する
-const local = reactive<Record<string, SkillDoc>>({})
-watch(() => props.skills, (v) => { for (const { id, ...doc } of v) local[id] = doc }, { immediate: true })
-const of = (id: string): SkillDoc => local[id] ?? { levels: {}, canNight: false, keepSection: false, canOnCall: false }
+const { values, save } = useOptimistic<SkillDoc>(() => Object.fromEntries(props.skills.map(({ id, ...doc }) => [id, doc])), error)
+const of = (id: string): SkillDoc => values[id] ?? { levels: {}, canNight: false, keepSection: false, canOnCall: false }
 
 function update(id: string, change: Partial<SkillDoc>) {
-  const before = of(id), data = { ...before, ...change }
-  local[id] = data
-  error.value = ''
-  store.commit([{ type: 'set', collection: 'skills', id, data }]).catch((e) => {
-    if (local[id] === data) local[id] = before
-    error.value = describeError(e)
-  })
+  const data = { ...of(id), ...change }
+  void save(id, data, () => store.commit([{ type: 'set', collection: 'skills', id, data }]))
 }
 const cycle = (id: string, section: string) => {
   const { levels } = of(id)

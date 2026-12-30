@@ -23,6 +23,17 @@ describe('検算', () => {
     expect(codes(p, plan('当明当明休休休', '休休休休休休休', '休休休休休休休'))).toContain('night-gap')
   })
 
+  it('月末の当直は、翌月の初日の明けまで連勤に数える', () => {
+    expect(codes(p, plan('休休日日日日当', '休休休休休休休', '休休休休休休休'))).toContain('consecutive')
+    expect(codes(p, plan('休休休日日日当', '休休休休休休休', '休休休休休休休'))).not.toContain('consecutive')
+  })
+
+  it('前月末の当直による初日の明けは違反にしないが、続けて働くと違反になる', () => {
+    const q = small({ carry: { s0: { consecutive: 5, daysSinceNight: 1 } } }, 3)
+    expect(codes(q, plan('明休日日休休休', '休休休休休休休', '休休休休休休休'))).not.toContain('consecutive')
+    expect(codes(q, plan('明日休日休休休', '休休休休休休休', '休休休休休休休'))).toContain('consecutive')
+  })
+
   it('問題のない案では必須条件の違反を出さない', () => {
     expect(check(small({ maxConsecutive: 6 }, 3), ok).filter((i) => i.severity === 'error')).toEqual([])
   })
@@ -93,6 +104,11 @@ describe('矛盾の事前検出', () => {
     ['近すぎる当直', {
       locks: [{ staffId: 's0', day: 1, sectionId: 'a', night: true, onCall: null }, { staffId: 's0', day: 3, sectionId: 'a', night: true, onCall: null }],
     }, 'lock-night-gap'],
+    ['設定から消した部門の固定', { locks: [{ staffId: 's0', day: 1, sectionId: 'gone', night: false, onCall: null }] }, 'lock-removed'],
+    ['不要になったオンコールの固定', { locks: [{ staffId: 's0', day: 1, sectionId: null, night: false, onCall: 'a' }] }, 'lock-removed'],
+    ['月末の当直で上限を超える固定', {
+      locks: [2, 3, 4, 5, 6].map((day) => ({ staffId: 's0', day, sectionId: 'a', night: day === 6, onCall: null })),
+    }, 'consecutive'],
     ['当直と同じ日のオンコール', { locks: [{ staffId: 's0', day: 1, sectionId: 'a', night: true, onCall: 'a' }] }, 'lock-oncall'],
   ])('%s', (_, over, code) => {
     expect(findConflicts(small(over)).map((c) => c.code)).toContain(code)

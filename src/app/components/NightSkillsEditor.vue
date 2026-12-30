@@ -14,7 +14,7 @@ function set(sectionId: string, n: number) {
 <template>
   <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
     <label v-for="k in sections" :key="k.id" class="flex items-center gap-2">{{ k.name }}
-      <NumberField :label="`当直者のうち${k.name}ができる人数`" :max="night.need" :model-value="count(k.id)" @update:model-value="set(k.id, $event)" />名以上
+      <NumberField :label="`当直者のうち${k.name}ができる人数`" :max="night.need" :model-value="Math.min(count(k.id), night.need)" @update:model-value="set(k.id, $event)" />名以上
     </label>
   </div>
 </template>

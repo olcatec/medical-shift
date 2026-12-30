@@ -29,6 +29,8 @@ export const session = shallowReactive({
   /** null は読み込み中 */
   memberships: null as Membership[] | null,
   current: null as Current | null,
+  /** サーバーにまだ届いていない保存の数。通信できない間は減らない */
+  pending: 0,
 })
 export const isPlanner = computed(() => session.current?.role === 'admin' || session.current?.role === 'scheduler')
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
@@ -51,7 +53,7 @@ export async function startSession() {
       return
     }
     const [{ auth, db }, config] = await Promise.all([connectFirebase(), loadConfig()])
-    cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid) }
+    cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid, (n) => { session.pending += n }) }
     let stop = () => {}
     onAuthStateChanged(auth, (user) => {
       if (session.demo) return
