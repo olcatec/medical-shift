@@ -3,7 +3,7 @@ import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestContext, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, setLogLevel, updateDoc, where, writeBatch,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import type { Firestore } from 'firebase/firestore'
 import { openFirestoreStore } from '../../src/data/firestore.ts'
@@ -58,7 +58,7 @@ const as = (uid: string, verified = true): ReturnType<RulesTestContext['firestor
 const anonymous = () => env.unauthenticatedContext().firestore()
 const read = (uid: string, path: string) => getDoc(doc(as(uid), path))
 const list = (uid: string, path: string) => getDocs(collection(as(uid), path))
-const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts', 'versions', 'requests', 'members', 'joinRequests', 'invites']
+const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts', 'versions', 'requests', 'members', 'joinRequests', 'invites', 'notices', 'private']
 
 /** 互いに影響しない確認を同時に行う */
 const each = <T>(items: T[], f: (item: T) => Promise<unknown>) => Promise.all(items.map(f))
@@ -110,6 +110,34 @@ describe('スタッフの権限', () => {
     await assertFails(list('staff1A', 'mcpGrants'))
     await assertFails(read('staff1A', 'mcpCodes/x'))
     await assertSucceeds(read('staff1A', 'mcpGrants/mine'))
+  })
+  it('お知らせを受け取る端末は、自分のものだけを登録し、消せる', async () => {
+    const device = (uid: string, owner = uid, id = 'phone') => setDoc(doc(as(uid), `devices/${id}`), { uid: owner, updatedAt: serverTimestamp() })
+    await assertSucceeds(device('staff1A'))
+    await assertFails(device('staff2A', 'staff1A', 'other'))
+    await assertFails(setDoc(doc(as('staff1A'), 'devices/old'), { uid: 'staff1A', updatedAt: new Date(0) }))
+    await assertFails(read('staff1A', 'devices/phone'))
+    await assertFails(deleteDoc(doc(as('staff2A'), 'devices/phone')))
+    // 同じ端末に別の人がログインしたら、その人のものになる
+    await assertSucceeds(device('staff2A'))
+    await assertFails(deleteDoc(doc(as('staff1A'), 'devices/phone')))
+    await assertSucceeds(deleteDoc(doc(as('staff2A'), 'devices/phone')))
+    await assertFails(setDoc(doc(anonymous(), 'devices/x'), { uid: 'staff1A', updatedAt: serverTimestamp() }))
+  })
+  it('お知らせを送れるのは作成者以上で、投稿先を扱えるのは管理者だけ', async () => {
+    const notice = (uid: string, over = {}) => setDoc(doc(as(uid), `facilities/A/notices/${Math.random()}`), { type: 'published', month: '2027-01', version: 1, createdAt: serverTimestamp(), ...over })
+    await assertFails(notice('staff1A'))
+    await assertFails(notice('schedulerB'))
+    await assertSucceeds(notice('schedulerA'))
+    await assertSucceeds(notice('schedulerA', { type: 'opened', version: null }))
+    await assertFails(notice('schedulerA', { type: 'test', month: '' }))
+    await assertSucceeds(notice('adminA', { type: 'test', month: '', version: null }))
+    await each([{ type: 'remind' }, { month: '../x' }, { month: 1 }, { result: {} }, { startedAt: null }, { createdAt: new Date(0) }], (over) => assertFails(notice('adminA', over)))
+    await each(['staff1A', 'schedulerA', 'adminB', 'op'], async (uid) => {
+      await assertFails(read(uid, 'facilities/A/private/notify'))
+      await assertFails(setDoc(doc(as(uid), 'facilities/A/private/notify'), { hooks: [] }))
+    })
+    await assertSucceeds(setDoc(doc(as('adminA'), 'facilities/A/private/notify'), { hooks: [] }))
   })
   it('AIとの接続を許可できるのは管理者だけ', async () => {
     await assertFails(updateDoc(doc(as('staff1A'), 'facilities/A'), { mcp: true }))

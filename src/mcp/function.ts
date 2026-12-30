@@ -1,5 +1,4 @@
-// クラウド版の接続口（Cloud Functions）。functions/index.js にまとめて反映する（docs/ai.md を参照）
-import { initializeApp } from 'firebase-admin/app'
+// クラウド版の接続口（Cloud Functions）。docs/ai.md を参照
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
@@ -9,8 +8,6 @@ import { solve } from '../solver/solve.ts'
 import { createCloudHandler } from './cloud.ts'
 import { isActive, openAs } from './openAs.ts'
 
-process.env.TZ = 'Asia/Tokyo' // 今月と締切の表示に使う
-const admin = initializeApp()
 const project = process.env.GCLOUD_PROJECT!
 const origin = process.env.APP_ORIGIN || `https://${project}.web.app`
 
@@ -19,10 +16,10 @@ const prepare = async () => {
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
   const config = await res.json() as object
   return createCloudHandler({
-    origin, version, db: getFirestore(admin),
+    origin, version, db: getFirestore(),
     clientHosts: (process.env.MCP_CLIENT_HOSTS || 'claude.ai,claude.com,chatgpt.com,openai.com').split(',').map((h) => h.trim()).filter(Boolean),
-    verifyIdToken: (token) => getAuth(admin).verifyIdToken(token, true),
-    openAs: async (uid) => !(await isActive(getAuth(admin), uid)) ? null : openAs(config, await getAuth(admin).createCustomToken(uid)),
+    verifyIdToken: (token) => getAuth().verifyIdToken(token, true),
+    openAs: async (uid) => !(await isActive(getAuth(), uid)) ? null : openAs(config, await getAuth().createCustomToken(uid)),
     // 公開先（Firebase Hosting）は60秒で打ち切るため、余裕を持って終える
     solve: async (p) => solve(await loadHighs(), p, { timeLimit: 40 }),
   })

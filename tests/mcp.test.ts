@@ -4,7 +4,7 @@ import path from 'node:path'
 import loadHighs from 'highs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { listen, NOT_RUNNING, request } from '../electron/bridge.js'
-import { withMcp } from '../scripts/deploy.ts'
+import { functionsOf, onlyOf, withFunctions } from '../scripts/deploy.ts'
 import { openLocalStore } from '../src/data/local.ts'
 import { addMonths, daysOfMonth, thisMonth } from '../src/domain/calendar.ts'
 import { defaultSettings, newSection } from '../src/domain/setup.ts'
@@ -155,11 +155,19 @@ describe('クラウド版の接続', () => {
     }
   })
   it('反映の設定は、画面への割り当てを残したまま接続口を加える', () => {
-    const base = JSON.parse(readFileSync('firebase.json', 'utf8')), made = withMcp(base)
+    const base = JSON.parse(readFileSync('firebase.json', 'utf8')), made = withFunctions(base, ['mcp'])
     expect(made.hosting.rewrites.at(-1)).toEqual({ source: '**', destination: '/index.html' })
     expect(made.hosting.rewrites[0]).toEqual({ source: '/mcp', function: { functionId: 'mcp', region: 'asia-northeast1' } })
     expect(made.hosting.headers).toEqual(base.hosting.headers)
     expect(base.functions).toBeUndefined()
+    expect(withFunctions(base, ['notify']).hosting.rewrites).toEqual(base.hosting.rewrites)
+  })
+  it('設定で有効にした関数だけを反映する', () => {
+    const notify = { vapidKey: 'B'.repeat(87), appId: '1:123:web:abc' }
+    expect(onlyOf(functionsOf({}))).toBe('firestore,hosting')
+    expect(onlyOf(functionsOf({ mcp: true }))).toBe('functions:medical-shift:mcp,firestore,hosting')
+    expect(functionsOf({ mcp: true, notify })).toEqual(['mcp', 'notify', 'notifyDeadline'])
+    for (const bad of [{ ...notify, vapidKey: '' }, { ...notify, vapidKey: 'https://example.com' }, { vapidKey: notify.vapidKey }]) expect(() => functionsOf({ notify: bad })).toThrow('正しくありません')
   })
   it('接続口が使うライブラリの版は、本体とそろえる', () => {
     const root = JSON.parse(readFileSync('package.json', 'utf8')), all = { ...root.dependencies, ...root.devDependencies }

@@ -20,7 +20,9 @@ try {
     if (!list) await new Promise((r) => setTimeout(r, 200))
   }
   const { endpoints } = JSON.parse(list)
-  assert.deepEqual(Object.keys(endpoints), ['mcp'])
+  assert.deepEqual(Object.keys(endpoints).sort(), ['mcp', 'notify', 'notifyDeadline'])
+  assert.deepEqual([endpoints.notify.region, endpoints.notifyDeadline.scheduleTrigger.timeZone], [['asia-northeast1'], 'Asia/Tokyo'])
+  assert.match(JSON.stringify(endpoints.notify.eventTrigger), /facilities\/\{fid\}\/notices\/\{id\}/)
   assert.deepEqual([endpoints.mcp.region, endpoints.mcp.concurrency, endpoints.mcp.httpsTrigger], [['asia-northeast1'], 1, { invoker: ['public'] }])
 } finally {
   child.kill()

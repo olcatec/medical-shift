@@ -1,5 +1,5 @@
 import { FirebaseError } from 'firebase/app'
-import { onAuthStateChanged, type Auth, type User } from 'firebase/auth'
+import { onAuthStateChanged, signOut, type Auth, type User } from 'firebase/auth'
 import { computed, markRaw, shallowReactive } from 'vue'
 import { addMonths, thisMonth } from '../domain/calendar.ts'
 import { openAccess, type Access, type Membership } from '../data/access.ts'
@@ -8,6 +8,7 @@ import { openLocalStore } from '../data/local.ts'
 import type { FacilityDoc, Role } from '../data/schema.ts'
 import type { FacilityStore } from '../data/store.ts'
 import { desktop } from './desktop.ts'
+import { disablePush, resumePush } from './push.ts'
 import { connectFirebase, loadConfig, type AppConfig } from './firebase.ts'
 
 export interface Current {
@@ -38,6 +39,8 @@ export const isKeeper = computed(() => session.current?.role === 'admin')
 /** AIとの接続の画面を出すか。Web版では、使える環境で、管理者が許可している場合だけ（管理者には常に出す） */
 export const hasAi = computed(() => session.demo ? false : session.mode === 'local' ? !!desktop
   : !!session.current && !!cloud?.config.mcp && (isAdmin.value || !!session.current.facility.mcp))
+/** お知らせを使えるか。Web版で、設定がある環境だけ */
+export const hasNotify = computed(() => session.mode === 'cloud' && !!session.current && !!cloud?.config.notify)
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
 
 let cloud: { config: AppConfig; auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null
@@ -60,7 +63,8 @@ export async function startSession() {
       session.phase = 'signed-in'
       return
     }
-    const [{ auth, db }, config] = await Promise.all([connectFirebase(), loadConfig()])
+    const config = await loadConfig()
+    const { auth, db } = await connectFirebase(config)
     cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid, (n) => { session.pending += n }) }
     let stop = () => {}
     onAuthStateChanged(auth, (user) => {
@@ -68,7 +72,9 @@ export async function startSession() {
       stop()
       stop = () => {}
       Object.assign(session, { user, memberships: null, current: null, phase: user ? 'signed-in' : 'signed-out' })
-      if (user) stop = cloud!.access.watchMemberships(user.uid, onMemberships, fail)
+      if (!user) return
+      stop = cloud!.access.watchMemberships(user.uid, onMemberships, fail)
+      void resumePush(user)
     })
   } catch (e) {
     fail(e)
@@ -120,6 +126,11 @@ export async function selectFacility(m: Membership) {
     if (e instanceof FirebaseError && e.code === 'permission-denied') session.current = null
     else fail(e)
   }
+}
+/** この端末に、前の人への通知が届かないようにしてからログアウトする */
+export async function logOut() {
+  await disablePush().catch(console.error)
+  await signOut(useCloud().auth)
 }
 export function leaveFacility() {
   localStorage.removeItem('facility')

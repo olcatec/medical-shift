@@ -13,6 +13,8 @@ export interface AppConfig {
   oidc?: { providerId: string; label: string }
   /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
   mcp?: boolean
+  /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */
+  notify?: { vapidKey: string; appId: string }
   /** 改変して公開する場合に、改変後のソースコードの場所を書く（AGPL-3.0の条件） */
   sourceUrl?: string
 }
@@ -24,9 +26,9 @@ export async function loadConfig(): Promise<AppConfig> {
   return res.json()
 }
 
-export async function connectFirebase(): Promise<{ auth: Auth; db: Firestore }> {
+export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; db: Firestore }> {
   if (useEmulator) {
-    const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com' })
+    const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com', appId: '1:1:web:demo', messagingSenderId: '1' })
     const auth = getAuth(app), db = getFirestore(app)
     connectAuthEmulator(auth, 'http://127.0.0.1:19199', { disableWarnings: true })
     connectFirestoreEmulator(db, '127.0.0.1', 18180)
@@ -34,6 +36,6 @@ export async function connectFirebase(): Promise<{ auth: Auth; db: Firestore }> 
   }
   const res = await fetch('/__/firebase/init.json')
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
-  const app = initializeApp(await res.json())
+  const app = initializeApp({ ...await res.json(), ...(config.notify ? { appId: config.notify.appId } : {}) })
   return { auth: getAuth(app), db: getFirestore(app) }
 }

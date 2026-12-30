@@ -17,7 +17,7 @@ import ExportButtons from '../components/ExportButtons.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
 import VersionList from '../components/VersionList.vue'
-import { session } from '../session.ts'
+import { hasNotify, session, useCloud } from '../session.ts'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
@@ -143,9 +143,11 @@ const changedNames = computed(() => {
   const ids = diffShifts(last, snapshot.value)
   return [...snapshot.value.staff, ...last.staff.filter((s) => !snapshot.value.staff.some((x) => x.id === s.id))].filter((s) => ids[s.id]).map((s) => s.name)
 })
-const publish = (note: string) => run(async () => {
-  await store.commit(release(note).writes)
+const publish = (note: string, notify: boolean) => run(async () => {
+  const { version, writes } = release(note), target = month.value
+  await store.commit(writes)
   publishing.value = false
+  if (notify) await useCloud().access.sendNotice(session.current!.facilityId!, 'published', target, version)
 })
 /** 施設で使っている連絡手段に貼り付ける案内。PC版にはスタッフが開く画面がないので出さない */
 const message = computed(() => {
@@ -255,7 +257,7 @@ const footer = computed(() => {
 
     <VersionList v-if="versions!.length" :key="month" class="mt-4" :versions="versions!" :days="problem.days" :draft="plan ? snapshot : null" :current="published?.version ?? null" :busy="busy || creating" @restore="restore" />
 
-    <PublishDialog v-if="publishing && plan" :errors="errors" :version="nextVersion" :changed="changedNames" :busy="busy" @publish="publish" @close="publishing = false" />
+    <PublishDialog v-if="publishing && plan" :errors="errors" :version="nextVersion" :changed="changedNames" :can-notify="hasNotify" :busy="busy" @publish="publish" @close="publishing = false" />
     <CellDialog v-if="editing && editingStaff && plan" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :plan="plan" :staff="editingStaff" :day="editing.day" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @swap="applySwap" @close="editing = null" />
   </template>
 </template>

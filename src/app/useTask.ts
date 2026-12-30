@@ -18,6 +18,7 @@ const IGNORED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request']
 export function describeError(e: unknown): string {
   if (e instanceof FirebaseError) {
     if (IGNORED.includes(e.code)) return ''
+    if (!MESSAGES[e.code]) console.error(e)
     return MESSAGES[e.code] ?? `エラーが発生しました（${e.code}）`
   }
   // PC版の本体から届くエラーには、英語の前置きが付く

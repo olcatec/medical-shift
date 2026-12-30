@@ -38,6 +38,7 @@ try {
   await click('自動作成')
   await page.getByText('作成しました').waitFor({ timeout: 90_000 })
   if (await page.getByText(/^違反:/).count()) throw new Error('違反のある案になりました。撮り直してください')
+  await page.addStyleTag({ content: 'div:has(> table.schedule) { overflow: visible !important; max-height: none !important }' }) // 端が枠で切れないようにする
   await page.locator('table.schedule').screenshot({ path: to('schedule') })
 
   // 印刷

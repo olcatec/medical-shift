@@ -64,4 +64,18 @@ export interface FacilityDoc { name: string; suspended: boolean; mcp?: boolean }
 export interface MemberDoc { uid: string; role: Role; staffId: string | null; name: string; email: string }
 export interface InviteDoc { facilityName: string; expiresAt: Date }
 export interface JoinRequestDoc { uid: string; name: string; email: string; inviteCode: string }
+/** お知らせを受け取る端末。IDは Firebase の登録番号。病院ではなく、使う人に結び付ける */
+export interface DeviceDoc { uid: string; updatedAt: Date }
+/** お知らせを送る合図。作るとサーバーが送り、結果を書き込む */
+export interface NoticeDoc {
+  type: 'published' | 'opened' | 'remind' | 'test'
+  /** test では空 */
+  month: string
+  version: number | null
+  createdAt: Date
+  startedAt?: Date
+  result?: NoticeResult
+}
+/** 送った端末の数と、チャットごとの失敗の理由（成功なら空） */
+export interface NoticeResult { sent: number; failed: number; error?: string; chats: { name: string; error: string }[] }
 export interface OwnerInviteDoc { email: string; facilityName: string }
