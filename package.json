@@ -1,0 +1,50 @@
+{
+  "name": "medical-shift",
+  "version": "0.0.0",
+  "private": true,
+  "description": "臨床工学技士など、シフトで働く医療従事者向けのシフト作成ツール",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/olcatec/medical-shift.git"
+  },
+  "bugs": "https://github.com/olcatec/medical-shift/issues",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:emulator": "npm run build:e2e && firebase emulators:exec --only firestore,auth --project demo-medical-shift \"node scripts/emulator-tests.ts\"",
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-medical-shift",
+    "build:e2e": "vite build --mode e2e --outDir dist-e2e",
+    "test:electron": "npm run build && node tests/e2e/electron.ts",
+    "electron": "npm run build && electron electron/main.js",
+    "seed": "node scripts/seed-dev.ts",
+    "setup": "node scripts/setup.ts",
+    "deploy": "npm run build && firebase deploy --only firestore,hosting"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "highs": "^1.16.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "electron": "^45.8.3",
+    "firebase-tools": "^15.40.0",
+    "playwright": "^1.66.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

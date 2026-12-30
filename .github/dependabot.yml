@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, timezone: Asia/Tokyo }
+    # 公開直後の版に混入した不正なコードを避けるため、少し待ってから取り込む
+    cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # 16以降はJava 25が必要。導入する施設の負担になるため15系を使う
+      - dependency-name: firebase-tools
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, timezone: Asia/Tokyo }
+    cooldown: { default-days: 7 }

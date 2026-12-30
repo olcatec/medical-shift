@@ -1,0 +1,209 @@
+import { readFileSync } from 'node:fs'
+import {
+  assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestContext, type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing'
+import {
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, setLogLevel, updateDoc, where, writeBatch,
+} from 'firebase/firestore'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+setLogLevel('silent')
+let env: RulesTestEnvironment
+const DAY = 86_400_000
+const CODE = 'abcdefghij0123456789'
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+  })
+})
+afterAll(() => env.cleanup())
+
+/** 病院A・Bに、管理者・作成者・スタッフ2名ずつを用意する */
+beforeEach(async () => {
+  await env.clearFirestore()
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'platformAdmins/op'), {})
+    for (const f of ['A', 'B']) {
+      const at = (path: string) => doc(db, `facilities/${f}/${path}`)
+      await setDoc(doc(db, `facilities/${f}`), { name: `病院${f}`, suspended: false })
+      for (const [role, n] of [['admin', ''], ['scheduler', ''], ['staff', '1'], ['staff', '2']] as const) {
+        const uid = `${role}${n}${f}`
+        await setDoc(at(`members/${uid}`), { uid, role, staffId: n ? `s${n}` : null, name: uid, email: `${uid}@x.test` })
+      }
+      for (const s of ['s1', 's2']) {
+        await setDoc(at(`staff/${s}`), { name: s, order: 0, active: true })
+        await setDoc(at(`skills/${s}`), { levels: {}, canNight: true, keepSection: false })
+        for (const m of ['2027-01', '2027-02']) await setDoc(at(`requests/${m}_${s}`), { month: m, staffId: s, days: {} })
+      }
+      await setDoc(at('affinities/x'), { a: 's1', b: 's2', strength: 'strong' })
+      await setDoc(at('settings/main'), {})
+      await setDoc(at('drafts/2027-02'), {})
+      await setDoc(at('schedules/2027-01'), {})
+      await setDoc(at('periods/2027-01'), { deadline: new Date(Date.now() - DAY), offTarget: 10 })
+      await setDoc(at('periods/2027-02'), { deadline: new Date(Date.now() + DAY), offTarget: 10 })
+      await setDoc(at(`invites/${CODE}`), { facilityName: f, expiresAt: new Date(Date.now() + DAY) })
+      await setDoc(at('invites/expired0000000000000'), { facilityName: f, expiresAt: new Date(Date.now() - DAY) })
+    }
+  })
+})
+
+const as = (uid: string, verified = true): ReturnType<RulesTestContext['firestore']> =>
+  env.authenticatedContext(uid, { email: `${uid}@x.test`, email_verified: verified }).firestore()
+const anonymous = () => env.unauthenticatedContext().firestore()
+const read = (uid: string, path: string) => getDoc(doc(as(uid), path))
+const list = (uid: string, path: string) => getDocs(collection(as(uid), path))
+const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts', 'requests', 'members', 'joinRequests', 'invites']
+
+/** 互いに影響しない確認を同時に行う */
+const each = <T>(items: T[], f: (item: T) => Promise<unknown>) => Promise.all(items.map(f))
+
+describe('病院間の分離', () => {
+  it.each(['adminA', 'schedulerA', 'staff1A'])('%s は病院Bの情報を読み書きできない', async (uid) => {
+    await assertFails(read(uid, 'facilities/B'))
+    await each(COLLECTIONS, async (c) => {
+      await assertFails(list(uid, `facilities/B/${c}`))
+      await assertFails(setDoc(doc(as(uid), `facilities/B/${c}/new`), { name: 'x' }))
+    })
+  })
+  it('未ログインと無所属の人は何も読めない', async () => {
+    await each(COLLECTIONS, async (c) => {
+      await assertFails(getDocs(collection(anonymous(), `facilities/A/${c}`)))
+      await assertFails(list('stranger', `facilities/A/${c}`))
+    })
+  })
+  it('所属一覧は自分の分だけ検索できる', async () => {
+    const mine = (uid: string) => getDocs(query(collectionGroup(as('adminA'), 'members'), where('uid', '==', uid)))
+    expect((await assertSucceeds(mine('adminA'))).size).toBe(1)
+    await assertFails(mine('adminB'))
+    await assertFails(getDocs(collectionGroup(as('adminA'), 'members')))
+  })
+  it('停止した病院のデータは管理者も読めない', async () => {
+    await assertSucceeds(updateDoc(doc(as('op'), 'facilities/A'), { suspended: true }))
+    await assertFails(list('adminA', 'facilities/A/staff'))
+    await assertFails(updateDoc(doc(as('adminA'), 'facilities/A'), { suspended: false }))
+    await assertSucceeds(list('adminB', 'facilities/B/staff'))
+  })
+})
+
+describe('スタッフの権限', () => {
+  it('公開された情報だけを読める', async () => {
+    await each(['staff', 'settings', 'periods', 'schedules'], (c) => assertSucceeds(list('staff1A', `facilities/A/${c}`)))
+    await each(['skills', 'affinities', 'drafts', 'requests', 'members', 'joinRequests', 'invites'], async (c) => {
+      await assertFails(list('staff1A', `facilities/A/${c}`))
+    })
+    await each(['skills/s1', 'affinities/x', 'drafts/2027-02', 'members/staff2A'], async (p) => {
+      await assertFails(read('staff1A', `facilities/A/${p}`))
+    })
+  })
+  it('設定やシフトを変更できない', async () => {
+    await each(['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts'], async (c) => {
+      await assertFails(setDoc(doc(as('staff1A'), `facilities/A/${c}/x`), {}))
+    })
+  })
+  it('自分の権限を上げられない', async () => {
+    await assertFails(updateDoc(doc(as('staff1A'), 'facilities/A/members/staff1A'), { role: 'admin' }))
+    await assertFails(updateDoc(doc(as('staff1A'), 'facilities/A/members/staff1A'), { staffId: 's2' }))
+  })
+  it('締切前の自分の希望だけを読み書きできる', async () => {
+    const save = (uid: string, month: string, staffId: string, id = `${month}_${staffId}`) =>
+      setDoc(doc(as(uid), `facilities/A/requests/${id}`), { month, staffId, days: { 3: 'off' } })
+    await assertSucceeds(save('staff1A', '2027-02', 's1'))
+    await assertSucceeds(read('staff1A', 'facilities/A/requests/2027-02_s1'))
+    await assertSucceeds(read('staff1A', 'facilities/A/requests/2027-01_s1'))
+    await each([{ 32: 'off' }, { 3: '通院のため' }], (days) =>
+      assertFails(setDoc(doc(as('staff1A'), 'facilities/A/requests/2027-02_s1'), { month: '2027-02', staffId: 's1', days })))
+    await assertFails(save('staff1A', '2027-01', 's1')) // 締切後
+    await assertFails(save('staff1A', '2027-03', 's1')) // 募集前
+    await assertFails(save('staff1A', '2027-02', 's2'))
+    await assertFails(save('staff1A', '2027-02', 's2', '2027-02_s1')) // IDと中身の不一致
+    await assertFails(read('staff1A', 'facilities/A/requests/2027-02_s2'))
+    await assertFails(save('schedulerB', '2027-02', 's1'))
+    await assertSucceeds(save('schedulerA', '2027-01', 's1')) // 作成者は締切後も代理入力できる
+  })
+})
+
+describe('シフト作成者と管理者の権限', () => {
+  it('作成者はシフト関連を編集できるが、メンバーは管理できない', async () => {
+    await each(['staff', 'settings', 'periods', 'schedules', 'skills', 'affinities', 'drafts'], async (c) => {
+      await assertSucceeds(list('schedulerA', `facilities/A/${c}`))
+      await assertSucceeds(setDoc(doc(as('schedulerA'), `facilities/A/${c}/x`), {}))
+    })
+    await each(['members', 'joinRequests', 'invites'], (c) => assertFails(list('schedulerA', `facilities/A/${c}`)))
+    await assertFails(updateDoc(doc(as('schedulerA'), 'facilities/A/members/staff1A'), { role: 'admin' }))
+  })
+  it('管理者は他人の権限を変えられるが、自分の権限の変更や削除はできない', async () => {
+    const m = (uid: string) => doc(as('adminA'), `facilities/A/members/${uid}`)
+    await assertSucceeds(updateDoc(m('staff1A'), { role: 'scheduler' }))
+    await assertFails(updateDoc(m('staff1A'), { role: 'owner' }))
+    await assertFails(updateDoc(m('staff1A'), { staffId: 'missing' }))
+    await assertSucceeds(updateDoc(m('adminA'), { staffId: 's1' }))
+    await assertFails(updateDoc(m('adminA'), { role: 'staff' }))
+    await assertFails(deleteDoc(m('adminA')))
+    await assertSucceeds(deleteDoc(m('staff2A')))
+  })
+})
+
+describe('招待と参加', () => {
+  const join = (uid: string, code: string, over = {}) => setDoc(doc(as(uid), `facilities/A/joinRequests/${uid}`), {
+    uid, name: '新人', email: `${uid}@x.test`, inviteCode: code, ...over })
+
+  it('有効な招待コードがあるときだけ申請できる', async () => {
+    await assertSucceeds(join('new', CODE))
+    await assertFails(join('new2', 'expired0000000000000'))
+    await assertFails(join('new2', 'wrong000000000000000'))
+    await assertFails(join('new2', CODE, { email: 'fake@x.test' }))
+    await assertFails(join('staff1A', CODE))
+  })
+  it('申請しただけでは読めず、管理者の承認で参加できる', async () => {
+    await assertSucceeds(join('new', CODE))
+    await assertFails(list('new', 'facilities/A/staff'))
+    const member = { uid: 'new', role: 'staff', staffId: null, name: '新人', email: 'new@x.test' }
+    await assertFails(setDoc(doc(as('new'), 'facilities/A/members/new'), member))
+    await assertFails(setDoc(doc(as('schedulerA'), 'facilities/A/members/new'), member))
+    const db = as('adminA'), batch = writeBatch(db)
+    batch.set(doc(db, 'facilities/A/members/new'), member)
+    batch.delete(doc(db, 'facilities/A/joinRequests/new'))
+    await assertSucceeds(batch.commit())
+    await assertSucceeds(list('new', 'facilities/A/staff'))
+  })
+  it('申請していない人を管理者が勝手に追加できない', async () => {
+    await assertFails(setDoc(doc(as('adminA'), 'facilities/A/members/x'), { uid: 'x', role: 'staff', staffId: null, name: 'x', email: '' }))
+  })
+})
+
+describe('運営者と最初の管理者', () => {
+  const create = (uid: string) => {
+    const db = as(uid), batch = writeBatch(db)
+    batch.set(doc(db, 'facilities/C'), { name: '病院C', suspended: false })
+    batch.set(doc(db, 'ownerInvites/C'), { email: 'owner@x.test', facilityName: '病院C' })
+    return batch.commit()
+  }
+  const claim = (uid: string, verified = true) => {
+    const db = as(uid, verified), batch = writeBatch(db)
+    batch.set(doc(db, `facilities/C/members/${uid}`), { uid, role: 'admin', staffId: null, name: uid, email: '' })
+    batch.delete(doc(db, 'ownerInvites/C'))
+    return batch.commit()
+  }
+
+  it('運営者だけが病院を追加でき、病院の中身は読めない', async () => {
+    await assertFails(create('adminA'))
+    await assertSucceeds(create('op'))
+    await each(COLLECTIONS, (c) => assertFails(list('op', `facilities/A/${c}`)))
+    await assertFails(setDoc(doc(as('op'), 'facilities/A/members/op'), { uid: 'op', role: 'admin', staffId: null, name: '', email: '' }))
+    // 既存の病院に招待を作って入り込むこともできない
+    await assertFails(setDoc(doc(as('op'), 'ownerInvites/A'), { email: 'op@x.test', facilityName: 'A' }))
+    await assertFails(setDoc(doc(as('adminA'), 'platformAdmins/adminA'), {}))
+  })
+  it('指定された確認済みメールの本人だけが、一度だけ管理者になれる', async () => {
+    await assertSucceeds(create('op'))
+    await assertFails(claim('stranger'))
+    await assertFails(claim('owner', false))
+    await assertFails(deleteDoc(doc(as('owner'), 'ownerInvites/C')))
+    await assertSucceeds(getDocs(query(collection(as('owner'), 'ownerInvites'), where('email', '==', 'owner@x.test'))))
+    await assertSucceeds(claim('owner'))
+    await assertSucceeds(list('owner', 'facilities/C/members'))
+    await assertFails(claim('owner'))
+  })
+})

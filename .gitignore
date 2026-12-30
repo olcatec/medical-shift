@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.local
+.env
+.firebase/
+*-debug.log
+dist-e2e/
+.firebaserc
+config.local.json
+firebase.setup.json

@@ -1,0 +1,188 @@
+rules_version = '2';
+
+// 権限の考え方
+// - 病院（facility）ごとにデータを分け、所属していない病院には一切アクセスできない
+// - admin: 施設管理者 / scheduler: シフト作成者 / staff: スタッフ
+// - platformAdmins: 運営者。病院の追加と停止だけを行い、シフトや職員の情報は読めない
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function hasVerifiedEmail(email) {
+      return signedIn() && request.auth.token.email_verified == true && request.auth.token.email == email;
+    }
+    function isPlatformAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid));
+    }
+    function facility(fid) {
+      return /databases/$(database)/documents/facilities/$(fid);
+    }
+    function ownerInvite(fid) {
+      return /databases/$(database)/documents/ownerInvites/$(fid);
+    }
+    function member(fid) {
+      return get(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid)).data;
+    }
+    function hasRole(fid, roles) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid))
+        && member(fid).role in roles
+        && get(facility(fid)).data.suspended == false;
+    }
+    function isMember(fid) { return hasRole(fid, ['admin', 'scheduler', 'staff']); }
+    function isPlanner(fid) { return hasRole(fid, ['admin', 'scheduler']); }
+    function isAdmin(fid) { return hasRole(fid, ['admin']); }
+
+    // 運営者の登録はFirebaseコンソールからのみ行う
+    match /platformAdmins/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+    }
+
+    // 病院の最初の管理者。指定したメールアドレスの本人だけが、一度だけ管理者になれる
+    match /ownerInvites/{fid} {
+      allow read: if hasVerifiedEmail(resource.data.email) || isPlatformAdmin();
+      allow create: if isPlatformAdmin()
+        && !exists(facility(fid)) && existsAfter(facility(fid))
+        && request.resource.data.keys().hasOnly(['email', 'facilityName'])
+        && request.resource.data.email is string;
+      // 登録前のメールアドレスの訂正
+      allow update: if isPlatformAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
+        && request.resource.data.email is string;
+      allow delete: if hasVerifiedEmail(resource.data.email)
+        && existsAfter(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid));
+    }
+
+    // 自分が所属する病院の一覧
+    match /{path=**}/members/{uid} {
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /facilities/{fid} {
+      function validFacility() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'suspended'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+          && d.suspended is bool;
+      }
+      allow get: if isPlatformAdmin()
+        || (signedIn() && exists(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid)));
+      allow list: if isPlatformAdmin();
+      allow create: if isPlatformAdmin() && validFacility() && existsAfter(ownerInvite(fid));
+      allow update: if validFacility()
+        && (isPlatformAdmin()
+          || (isAdmin(fid) && request.resource.data.suspended == resource.data.suspended));
+
+      match /members/{uid} {
+        function validMember() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'role', 'staffId', 'name', 'email'])
+            && d.uid == uid
+            && d.role in ['admin', 'scheduler', 'staff']
+            && d.name is string && d.name.size() <= 100
+            && (d.staffId == null
+              || existsAfter(/databases/$(database)/documents/facilities/$(fid)/staff/$(d.staffId)));
+        }
+        function claimsOwnership() {
+          return uid == request.auth.uid
+            && request.resource.data.role == 'admin'
+            && request.resource.data.staffId == null
+            && exists(ownerInvite(fid))
+            && hasVerifiedEmail(get(ownerInvite(fid)).data.email)
+            && !existsAfter(ownerInvite(fid));
+        }
+        function approvesRequest() {
+          return isAdmin(fid)
+            && exists(/databases/$(database)/documents/facilities/$(fid)/joinRequests/$(uid));
+        }
+        allow get: if signedIn() && (uid == request.auth.uid || isAdmin(fid));
+        allow list: if isAdmin(fid);
+        allow create: if signedIn() && validMember() && (claimsOwnership() || approvesRequest());
+        // 自分の権限は変更・削除できない。これにより管理者が必ず1人は残る
+        allow update: if isAdmin(fid) && validMember()
+          && (uid != request.auth.uid || request.resource.data.role == resource.data.role);
+        allow delete: if isAdmin(fid) && uid != request.auth.uid;
+      }
+
+      // 招待コードは推測できない長さのドキュメントID。知っている人だけが読める
+      match /invites/{code} {
+        allow get: if signedIn();
+        allow list, delete: if isAdmin(fid);
+        allow create: if isAdmin(fid)
+          && code.size() >= 20
+          && request.resource.data.keys().hasOnly(['facilityName', 'expiresAt'])
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+      }
+
+      match /joinRequests/{uid} {
+        allow get: if signedIn() && (uid == request.auth.uid || isAdmin(fid));
+        allow list: if isAdmin(fid);
+        allow create: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'inviteCode'])
+          && request.resource.data.uid == uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+          // OIDCなど、メールアドレスのないアカウントでは空にする
+          && request.resource.data.email == request.auth.token.get('email', '')
+          && !exists(/databases/$(database)/documents/facilities/$(fid)/members/$(uid))
+          && get(/databases/$(database)/documents/facilities/$(fid)/invites/$(request.resource.data.inviteCode))
+            .data.expiresAt > request.time;
+        allow delete: if (signedIn() && uid == request.auth.uid) || isAdmin(fid);
+      }
+
+      // 全員が見られる情報
+      match /staff/{id} {
+        allow read: if isMember(fid);
+        allow write: if isPlanner(fid);
+      }
+      match /settings/{id} {
+        allow read: if isMember(fid);
+        allow write: if isPlanner(fid);
+      }
+      match /periods/{month} {
+        allow read: if isMember(fid);
+        allow write: if isPlanner(fid);
+      }
+      match /schedules/{month} {
+        allow read: if isMember(fid);
+        allow write: if isPlanner(fid);
+      }
+
+      // 管理者とシフト作成者だけが見られる情報
+      match /skills/{staffId} {
+        allow read, write: if isPlanner(fid);
+      }
+      match /affinities/{id} {
+        allow read, write: if isPlanner(fid);
+      }
+      match /drafts/{month} {
+        allow read, write: if isPlanner(fid);
+      }
+
+      // 休暇希望。IDは「2027-01_スタッフID」
+      match /requests/{id} {
+        function isMine() {
+          return isMember(fid) && id == id[0:7] + '_' + member(fid).staffId;
+        }
+        function isOpen() {
+          return request.time < get(/databases/$(database)/documents/facilities/$(fid)/periods/$(id[0:7])).data.deadline;
+        }
+        function validRequest() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['month', 'staffId', 'days'])
+            && id == d.month + '_' + d.staffId
+            && d.days is map
+            && d.days.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16',
+              '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31'])
+            && d.days.values().hasOnly(['off', 'offWish', 'workWish']);
+        }
+        allow get: if isPlanner(fid) || isMine();
+        allow list: if isPlanner(fid);
+        allow create, update: if validRequest() && (isPlanner(fid) || (isMine() && isOpen()));
+        allow delete: if isPlanner(fid) || (isMine() && isOpen());
+      }
+    }
+  }
+}

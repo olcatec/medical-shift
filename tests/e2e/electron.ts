@@ -1,0 +1,204 @@
+// Electron版: 初期設定から希望の入力までと、再起動後もデータが残ること、自動作成が動くこと
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { _electron } from 'playwright'
+
+const dir = await mkdtemp(path.join(tmpdir(), 'medical-shift-'))
+const launch = async () => {
+  const app = await _electron.launch({ args: ['electron/main.js', `--user-data-dir=${dir}`] })
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(15_000)
+  return { app, page }
+}
+let { app, page } = await launch()
+try {
+  const click = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+  const asked = (text: string) => page.getByText(text).waitFor()
+
+  // 初期設定
+  assert.equal(await page.getByRole('link', { name: 'メンバーと招待' }).count(), 0)
+  await page.getByRole('link', { name: '初期設定を始める' }).click()
+  await click('総合病院')
+  await asked('担当する部門はどれですか')
+  await click('✓ 人工心肺')
+  await page.getByLabel('ほかの部門の名前').fill('高気圧酸素')
+  await click('追加')
+  await click('次へ')
+  await page.getByLabel('透析 平日の人数').fill('6')
+  await page.getByLabel('透析 平日の人数').blur()
+  assert.equal(await page.getByLabel('人工心肺 平日の人数').count(), 0)
+  await click('次へ')
+  await asked('土曜日はどうですか')
+  await click('次へ')
+  await asked('日曜日はどうですか')
+  await click('動く部門はない')
+  await asked('祝日はどうですか')
+  await click('平日と同じ')
+  await asked('当直（泊まり勤務）は毎日何名ですか')
+  await click('2名')
+  await asked('その日の日中も勤務しますか')
+
+  // 途中で閉じても、続きから再開できる
+  await app.close()
+  ;({ app, page } = await launch())
+  await page.getByRole('link', { name: '続きから始める' }).click()
+  await asked('その日の日中も勤務しますか')
+  await click('日勤に続けて当直に入る')
+  await asked('最短で何日後ですか')
+
+  // 前の答えを直すと、元の質問へ戻る
+  await click(/^「動く部門はない」を変更/)
+  await asked('日曜日はどうですか')
+  await page.getByLabel('透析 日曜の人数').fill('1')
+  await page.getByLabel('透析 日曜の人数').blur()
+  await click('次へ')
+  await asked('最短で何日後ですか')
+  await click('3日後')
+  await page.getByLabel('当直者のうち心カテができる人数').fill('1')
+  await page.getByLabel('当直者のうち心カテができる人数').blur()
+  await click('次へ')
+  await asked('オンコール（自宅待機）はありますか')
+  await page.getByLabel('心カテ 平日のオンコール').fill('1')
+  await page.getByLabel('心カテ 平日のオンコール').blur()
+  await page.getByLabel('心カテ 当直者が対応できる夜').selectOption({ label: '当直者にリーダーがいれば置かない' })
+  await click('次へ')
+  await asked('連続勤務は何日まで')
+  await click('5日')
+  await asked('公休を1人あたり何日まで減らしてよいですか')
+  await click('1日まで')
+  await page.getByLabel('スタッフの氏名の一覧').fill('技士 一郎\n技士 二郎\n\n技士 三郎\n技士 一郎')
+  await click('次へ')
+  for (const level of ['未経験', '研修中', '独り立ち']) await click(`技士 一郎 透析: ${level}`)
+  await page.getByLabel('技士 一郎 当直に入る').check()
+  await page.getByLabel('技士 二郎 同じ部門を続ける').check()
+  await page.getByLabel('技士 二郎 オンコールに入る').check()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/setup.png`, fullPage: true })
+  await click('設定を終える')
+  await asked('設定が終わりました')
+
+  // 相性と、管理者による希望の入力
+  await page.getByRole('link', { name: '相性を設定する' }).click()
+  await page.getByLabel('1人目').selectOption({ label: '技士 三郎' })
+  await page.getByLabel('2人目').selectOption({ label: '技士 一郎' })
+  await click('追加')
+  await page.getByText('技士 三郎 と 技士 一郎').waitFor()
+  await page.getByRole('link', { name: '休暇希望' }).click()
+  assert.equal(await page.getByLabel('希望の締切').count(), 0)
+  await click('保存')
+  await click('技士 二郎 3日: なし')
+  await page.getByText('未入力 2名').waitFor()
+  await page.getByRole('button', { name: '変更を保存' }).waitFor()
+  await app.close()
+
+  // 保存されたファイルの中身
+  const { data } = JSON.parse(await readFile(path.join(dir, 'data.json'), 'utf8'))
+  const settings = data.settings.main
+  assert.equal(settings.setupStep, null)
+  assert.deepEqual(settings.night, { need: 2, includesDay: true, minGap: 3, skills: [{ sectionId: 'cath', minLevel: 2, count: 1 }] })
+  assert.equal(settings.maxOffCut, 1)
+  assert.deepEqual(settings.sections.find((k: { id: string }) => k.id === 'cath').onCall,
+    { need: { weekday: 1, saturday: 0, sunday: 0, holiday: 0 }, skipLevel: 3 })
+  const dialysis = settings.sections.find((k: { id: string }) => k.id === 'dialysis')
+  assert.deepEqual(dialysis.demand, {
+    weekday: { need: 6, leaders: 1 }, saturday: { need: 4, leaders: 1 }, sunday: { need: 1, leaders: 0 }, holiday: { need: 6, leaders: 1 } })
+  assert.ok(settings.sections.some((k: { name: string }) => k.name === '高気圧酸素'))
+  const id = (name: string) => Object.keys(data.staff).find((k) => data.staff[k].name === name)!
+  assert.equal(Object.keys(data.staff).length, 3)
+  assert.deepEqual(data.skills[id('技士 一郎')], { levels: { dialysis: 3 }, canNight: true, keepSection: false, canOnCall: false })
+  assert.equal(Object.keys(data.affinities).length, 1)
+  assert.deepEqual((Object.values(data.requests) as { days: object }[]).map((r) => r.days), [{ 3: 'off' }])
+
+  // 開き直しても残っている
+  ;({ app, page } = await launch())
+  await page.getByRole('link', { name: '休暇希望', exact: true }).click()
+  await page.getByRole('button', { name: '技士 二郎 3日: 休み必須' }).waitFor()
+
+  // 保存を待たずに続けてタップしても、途中の状態に戻らない
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByRole('button', { name: '技士 三郎 透析: 未経験' }).evaluate(async (b: HTMLElement) => {
+    for (let i = 0; i < 3; i++) { b.click(); await new Promise((r) => setTimeout(r, 3)) }
+  })
+  await page.getByRole('button', { name: '技士 三郎 透析: リーダー' }).waitFor()
+  await page.getByRole('button', { name: '技士 三郎 透析: リーダー' }).evaluate((b: HTMLElement) => b.click())
+  await page.getByRole('button', { name: '技士 三郎 透析: 未経験' }).waitFor()
+  // 氏名の変更の直後に別の氏名を変えても、両方残る
+  await page.evaluate(() => {
+    for (const [from, to] of [['技士 二郎', '技士 次郎'], ['技士 三郎', '技士 三朗']]) {
+      const input = document.querySelector<HTMLInputElement>(`[aria-label="${from}の氏名"]`)!
+      input.value = to!
+      input.dispatchEvent(new Event('change'))
+    }
+  })
+  await page.getByLabel('技士 次郎の氏名').waitFor()
+  await page.getByLabel('技士 三朗の氏名').waitFor()
+  // 入力の途中で別の保存が終わっても、入力した文字が残る
+  await page.getByLabel('技士 次郎の氏名').fill('技士 二郎')
+  await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('[aria-label="技士 三朗の氏名"]')!
+    input.value = '技士 三浪'
+    input.dispatchEvent(new Event('change'))
+  })
+  await page.getByLabel('技士 三浪の氏名').waitFor()
+  assert.equal(await page.getByLabel('技士 次郎の氏名').inputValue(), '技士 二郎')
+  await page.getByLabel('技士 三浪の氏名').fill('技士 三郎')
+  await page.getByLabel('技士 三浪の氏名').blur()
+  await page.getByLabel('技士 二郎の氏名').waitFor()
+  await page.getByLabel('技士 三郎の氏名').waitFor()
+
+  // 自動作成と手直し
+  page.on('dialog', (d) => d.accept())
+  await page.getByRole('link', { name: 'シフト作成' }).click()
+  await click('自動作成')
+  await page.getByText('作成しました').waitFor({ timeout: 60_000 })
+  await page.getByRole('button', { name: /^技士 二郎 3日: 休 希望: 休み必須/ }).waitFor()
+  await click(/^技士 二郎 5日:/)
+  await page.getByRole('dialog').getByRole('button', { name: /^透析/ }).click()
+  await click('決定')
+  await click('違反: 5日 技士 二郎さんは透析が未経験です')
+  await click('作り直す')
+  await page.getByText('技士 二郎さんは、固定された部門が未経験です').waitFor()
+  await click(/^固定をすべて外す/)
+  await page.getByRole('button', { name: /^固定をすべて外す/ }).waitFor({ state: 'detached' })
+  await click('作り直す')
+  await page.getByText('作成しました').waitFor({ timeout: 60_000 })
+  assert.equal(await page.getByText(/^違反:/).count(), 0)
+
+  // PDF
+  const pdf = path.join(dir, 'out.pdf')
+  await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, pdf)
+  await click('PDF')
+  await page.waitForFunction(() => !(document.evaluate('//button[text()="PDF"]', document, null, 9).singleNodeValue as HTMLButtonElement).disabled)
+  assert.equal((await readFile(pdf)).subarray(0, 5).toString(), '%PDF-')
+
+  // 同梱ソフトウェアのライセンスを読める
+  const [licenses] = await Promise.all([app.waitForEvent('window'), page.getByRole('link', { name: '使用しているソフトウェア' }).click()])
+  await licenses.getByText('HiGHS / highs-js').waitFor()
+  await licenses.close()
+
+  // デモ: 架空の30名で自動作成する。自分のデータは変わらない
+  const before = await readFile(path.join(dir, 'data.json'), 'utf8')
+  await page.goto('app://local/#/demo')
+  await page.getByRole('heading', { name: 'デモ病院' }).waitFor()
+  await page.getByRole('link', { name: 'シフト作成' }).click()
+  await click('自動作成')
+  await page.getByText('作成しました').waitFor({ timeout: 90_000 })
+  assert.equal(await page.getByText(/^違反:/).count(), 0)
+  // 作成中の手直しは受け付けない。中止すると再びできる
+  const cell = page.getByRole('button', { name: /^スタッフ30 1日:/ })
+  await cell.waitFor()
+  await click('作り直す')
+  await page.getByText('作成が終わるまで変更できません').waitFor()
+  assert.equal(await cell.count(), 0)
+  await click('中止')
+  await cell.waitFor()
+  await click('デモを終える')
+  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await page.getByLabel('技士 一郎の氏名').waitFor()
+  assert.equal(await readFile(path.join(dir, 'data.json'), 'utf8'), before)
+  console.log('electron: ok')
+} finally {
+  await app.close()
+  await rm(dir, { recursive: true, force: true })
+}

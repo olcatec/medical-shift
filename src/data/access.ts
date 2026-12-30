@@ -1,0 +1,93 @@
+import type { User } from 'firebase/auth'
+import {
+  collection, collectionGroup, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
+  type Firestore,
+} from 'firebase/firestore'
+import { fromFirestore } from './firestore.ts'
+import type { FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, OwnerInviteDoc, WithId } from './schema.ts'
+import type { OnError, Unsubscribe } from './store.ts'
+
+const INVITE_DAYS = 14
+
+export interface Membership extends MemberDoc { facilityId: string }
+
+/** 所属・権限・招待の管理。ログインのあるFirebase版だけで使う */
+export function openAccess(db: Firestore) {
+  const facility = (fid: string) => doc(db, 'facilities', fid)
+  const sub = (fid: string, name: string) => collection(db, 'facilities', fid, name)
+
+  return {
+    watchMemberships(uid: string, next: (m: Membership[]) => void, error: OnError): Unsubscribe {
+      const mine = query(collectionGroup(db, 'members'), where('uid', '==', uid))
+      return onSnapshot(mine, { includeMetadataChanges: true }, (s) => {
+        // 自分の書き込みは、サーバーで確定する前にも届く。その時点では病院の情報をまだ読めない
+        if (s.metadata.hasPendingWrites) return
+        next(s.docs.map((d) => ({ ...(d.data() as MemberDoc), facilityId: d.ref.parent.parent!.id })))
+      }, error)
+    },
+    async getFacility(fid: string): Promise<FacilityDoc | null> {
+      const d = await getDoc(facility(fid))
+      return d.exists() ? (d.data() as FacilityDoc) : null
+    },
+
+    // 最初の管理者
+    watchOwnerInvites(email: string, next: (i: WithId<OwnerInviteDoc>[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(query(collection(db, 'ownerInvites'), where('email', '==', email)), (s) =>
+        next(s.docs.map((d) => ({ ...(d.data() as OwnerInviteDoc), id: d.id }))), error)
+    },
+    async claimOwnership(fid: string, user: User) {
+      const batch = writeBatch(db)
+      batch.set(doc(sub(fid, 'members'), user.uid), {
+        uid: user.uid, role: 'admin', staffId: null, name: user.displayName ?? '', email: user.email ?? '',
+      } satisfies MemberDoc)
+      batch.delete(doc(db, 'ownerInvites', fid))
+      await batch.commit()
+    },
+
+    // 招待と参加申請
+    async createInvite(fid: string, facilityName: string): Promise<{ code: string; expiresAt: Date }> {
+      const code = doc(sub(fid, 'invites')).id
+      const expiresAt = new Date(Date.now() + INVITE_DAYS * 86_400_000)
+      await setDoc(doc(sub(fid, 'invites'), code), { facilityName, expiresAt } satisfies InviteDoc)
+      return { code, expiresAt }
+    },
+    watchInvites(fid: string, next: (i: WithId<InviteDoc>[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(sub(fid, 'invites'), (s) =>
+        next(s.docs.map((d) => ({ ...fromFirestore<InviteDoc>(d.data()), id: d.id }))), error)
+    },
+    deleteInvite: (fid: string, code: string) => deleteDoc(doc(sub(fid, 'invites'), code)),
+    async getInvite(fid: string, code: string): Promise<InviteDoc | null> {
+      const d = await getDoc(doc(sub(fid, 'invites'), code))
+      return d.exists() ? fromFirestore<InviteDoc>(d.data()) : null
+    },
+    async requestToJoin(fid: string, inviteCode: string, user: User, name: string) {
+      await setDoc(doc(sub(fid, 'joinRequests'), user.uid), {
+        uid: user.uid, name, email: user.email ?? '', inviteCode,
+      } satisfies JoinRequestDoc)
+    },
+    watchMyJoinRequest(fid: string, uid: string, next: (pending: boolean) => void, error: OnError): Unsubscribe {
+      return onSnapshot(doc(sub(fid, 'joinRequests'), uid), (d) => next(d.exists()), error)
+    },
+    watchJoinRequests(fid: string, next: (r: JoinRequestDoc[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(sub(fid, 'joinRequests'), (s) => next(s.docs.map((d) => d.data() as JoinRequestDoc)), error)
+    },
+    async approve(fid: string, r: JoinRequestDoc, role: MemberDoc['role'], staffId: string | null) {
+      const batch = writeBatch(db)
+      batch.set(doc(sub(fid, 'members'), r.uid), {
+        uid: r.uid, role, staffId, name: r.name, email: r.email,
+      } satisfies MemberDoc)
+      batch.delete(doc(sub(fid, 'joinRequests'), r.uid))
+      await batch.commit()
+    },
+    reject: (fid: string, uid: string) => deleteDoc(doc(sub(fid, 'joinRequests'), uid)),
+
+    // メンバー
+    watchMembers(fid: string, next: (m: MemberDoc[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(sub(fid, 'members'), (s) => next(s.docs.map((d) => d.data() as MemberDoc)), error)
+    },
+    updateMember: (fid: string, uid: string, change: Partial<Pick<MemberDoc, 'role' | 'staffId'>>) =>
+      updateDoc(doc(sub(fid, 'members'), uid), change),
+    removeMember: (fid: string, uid: string) => deleteDoc(doc(sub(fid, 'members'), uid)),
+  }
+}
+export type Access = ReturnType<typeof openAccess>

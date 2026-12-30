@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { dayOfWeek, holidaysOf, WEEKDAYS } from '../../domain/calendar.ts'
+import { isOff } from '../../domain/check.ts'
+import { cellLabel, shortNames } from '../../domain/label.ts'
+import { REQUEST_LABEL, REQUEST_MARK, type RequestType } from '../../domain/requests.ts'
+import type { Cell, Day } from '../../domain/types.ts'
+
+const props = defineProps<{
+  days: Day[]
+  staff: { id: string; name: string }[]
+  sections: { id: string; name: string }[]
+  rows: Record<string, Cell[]>
+  /** 自分の行 */
+  mine?: string | null
+  editable?: boolean
+  locks?: Record<string, number[]>
+  requests?: Record<string, Record<string, RequestType>>
+  /** 強調する日とスタッフ */
+  focus?: { day: number | null; staffIds: string[] } | null
+}>()
+const emit = defineEmits<{ cell: [staffId: string, day: number] }>()
+
+const short = computed(() => shortNames(props.sections))
+const PALETTE = ['bg-sky-100', 'bg-emerald-100', 'bg-rose-100', 'bg-amber-100', 'bg-violet-100', 'bg-lime-100', 'bg-cyan-100', 'bg-orange-100']
+const colors = computed(() => Object.fromEntries(props.sections.map((k, i) => [k.id, PALETTE[i % PALETTE.length]])))
+const color = (c: Cell) => c.night ? 'bg-indigo-300' : c.after ? 'bg-indigo-100' : c.sectionId ? colors.value[c.sectionId] ?? '' : 'text-slate-400'
+const count = (id: string, f: (c: Cell) => boolean) => (props.rows[id] ?? []).filter(f).length
+const focused = (id: string, d: number) => !!props.focus && (props.focus.day === null || props.focus.day === d)
+  && (props.focus.staffIds.length === 0 ? props.focus.day !== null : props.focus.staffIds.includes(id))
+const describe = (name: string, id: string, d: number) => {
+  const c = props.rows[id]?.[d], q = props.requests?.[id]?.[d + 1]
+  return `${name} ${d + 1}日: ${c ? cellLabel(c, short.value) : ''}${props.locks?.[id]?.includes(d) ? ' 固定' : ''}${q ? ` 希望: ${REQUEST_LABEL[q]}` : ''}`
+}
+const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
+</script>
+
+<template>
+  <div class="overflow-x-auto print:overflow-visible">
+    <table class="schedule border-collapse text-xs">
+      <thead>
+        <tr>
+          <th class="sticky left-0 z-10 bg-white"></th>
+          <th v-for="(d, i) in days" :key="d.date" class="min-w-8 border border-slate-300 font-normal" :class="{ 'bg-slate-200': d.kind !== 'weekday' }" :title="holiday(d.date)">
+            {{ i + 1 }}<br />{{ WEEKDAYS[dayOfWeek(d.date)] }}</th>
+          <th class="px-1 font-normal">休</th><th class="px-1 font-normal">当直</th><th class="whitespace-nowrap px-1 font-normal">オンコール</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="s in staff" :key="s.id" :class="{ 'outline-2 outline-teal-600': s.id === mine }">
+          <th class="sticky left-0 z-10 whitespace-nowrap bg-white pr-2 text-left font-medium">{{ s.name }}</th>
+          <td v-for="(d, i) in days" :key="d.date" class="h-8 border border-slate-300 p-0 text-center"
+            :class="[rows[s.id]?.[i] ? color(rows[s.id]![i]!) : '', { 'outline-2 -outline-offset-2 outline-red-600 print:outline-0': focused(s.id, i) }]">
+            <component :is="editable ? 'button' : 'div'" class="relative flex size-full items-center justify-center whitespace-nowrap px-0.5" :class="{ 'cursor-pointer': editable }"
+              :type="editable ? 'button' : undefined" :aria-label="editable ? describe(s.name, s.id, i) : undefined" @click="editable && emit('cell', s.id, i)">
+              {{ rows[s.id]?.[i] ? cellLabel(rows[s.id]![i]!, short) : '' }}
+              <span v-if="requests?.[s.id]?.[i + 1]" class="absolute right-0 top-0 text-[9px] leading-none text-red-700 print:hidden">{{ REQUEST_MARK[requests[s.id]![i + 1]!] }}</span>
+              <span v-if="locks?.[s.id]?.includes(i)" class="absolute bottom-0 left-0 text-[9px] leading-none print:hidden">🔒</span>
+            </component>
+          </td>
+          <td class="px-1 text-center">{{ count(s.id, isOff) }}</td><td class="px-1 text-center">{{ count(s.id, (c) => c.night) }}</td>
+          <td class="px-1 text-center">{{ count(s.id, (c) => c.onCall !== null) }}</td>
+        </tr>
+      </tbody>
+      <slot name="footer" />
+    </table>
+  </div>
+  <p class="mt-2 text-xs text-slate-600"><span v-for="k in sections" :key="k.id" class="mr-3 inline-block"><span class="rounded px-1 text-slate-900" :class="colors[k.id]">{{ short[k.id] }}</span> {{ k.name }}</span>当: 当直　明: 当直明け　休: 休み　*: オンコール</p>
+</template>

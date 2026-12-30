@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { plain } from '../../data/plain.ts'
+import { DEFAULT_MAX_OFF_CUT } from '../../domain/build.ts'
+import { KINDS, withSections, type Settings } from '../../domain/setup.ts'
+import DemandEditor from '../components/DemandEditor.vue'
+import NightSkillsEditor from '../components/NightSkillsEditor.vue'
+import NumberField from '../components/NumberField.vue'
+import OnCallEditor from '../components/OnCallEditor.vue'
+import SectionsEditor from '../components/SectionsEditor.vue'
+import { useData } from '../useData.ts'
+import { useTask } from '../useTask.ts'
+
+const { store, document: watchDocument, loadError } = useData()
+const saved = watchDocument('settings', 'main')
+const { busy, error, run } = useTask()
+const draft = ref<Settings | null>(null)
+const strip = ({ id: _, ...s }: Settings & { id: string }): Settings => plain(s)
+const dirty = computed(() => !!saved.value && !!draft.value && JSON.stringify(draft.value) !== JSON.stringify(strip(saved.value)))
+// ほかの人の変更は、自分が編集していないときだけ取り込む
+let base = ''
+watch(saved, (v) => {
+  if (!v) return
+  if (!draft.value || JSON.stringify(draft.value) === base) draft.value = strip(v)
+  base = JSON.stringify(strip(v))
+}, { immediate: true })
+onBeforeRouteLeave(() => !dirty.value || confirm('保存していない変更があります。移動しますか？'))
+
+const save = () => run(async () => {
+  if (draft.value!.sections.length === 0) throw new Error('部門を1つ以上選んでください')
+  await store.commit([{ type: 'set', collection: 'settings', id: 'main', data: draft.value! }])
+})
+</script>
+
+<template>
+  <h1 class="title">設定</h1>
+  <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
+  <p v-if="saved === undefined" class="note">読み込み中…</p>
+  <p v-else-if="!draft"><RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>から始めてください。</p>
+  <form v-else class="flex flex-col gap-4" @submit.prevent="save">
+    <p class="note">質問に答えながら見直す場合は、<RouterLink to="/setup" class="text-teal-800 underline">初期設定の画面</RouterLink>を使えます。</p>
+    <section class="card">
+      <h2 class="mb-2 font-bold">部門</h2>
+      <SectionsEditor :model-value="draft.sections" @update:model-value="draft = withSections(draft!, $event)" />
+    </section>
+    <section class="card">
+      <h2 class="mb-2 font-bold">必要人数</h2>
+      <DemandEditor v-model="draft.sections" :kinds="KINDS" />
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+        人が余った日に配置する部門
+        <label v-for="k in draft.sections" :key="k.id" class="flex items-center gap-1"><input v-model="k.absorbsSurplus" type="checkbox" />{{ k.name }}</label>
+      </div>
+    </section>
+    <section class="card">
+      <h2 class="mb-2 font-bold">オンコール</h2>
+      <OnCallEditor v-model="draft.sections" />
+    </section>
+    <section class="card flex flex-col gap-3">
+      <h2 class="font-bold">当直・連勤・公休</h2>
+      <label class="flex items-center gap-2 text-sm">当直の人数 <NumberField v-model="draft.night.need" label="当直の人数" :max="9" />名</label>
+      <template v-if="draft.night.need > 0">
+        <label class="flex items-center gap-2 text-sm"><input v-model="draft.night.includesDay" type="checkbox" />平日は日勤に続けて当直に入る</label>
+        <label class="flex items-center gap-2 text-sm">同じ人の次の当直は、最短で <NumberField v-model="draft.night.minGap" label="当直の間隔" :min="2" :max="14" />日後</label>
+        <NightSkillsEditor v-model="draft.night" :sections="draft.sections" />
+      </template>
+      <label class="flex items-center gap-2 text-sm">連続勤務は <NumberField v-model="draft.maxConsecutive" label="連続勤務の上限" :min="2" :max="12" />日まで（当直明けを含む）</label>
+      <label class="flex items-center gap-2 text-sm">人手が足りないとき、公休を1人あたり <NumberField :model-value="draft.maxOffCut ?? DEFAULT_MAX_OFF_CUT" label="減らせる公休数" :max="10" @update:model-value="draft.maxOffCut = $event" />日まで減らす</label>
+    </section>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <div><button class="btn-primary" :disabled="busy || !dirty">{{ dirty ? '保存' : '保存済み' }}</button></div>
+  </form>
+</template>

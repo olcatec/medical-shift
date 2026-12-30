@@ -1,0 +1,51 @@
+# medical-shift
+
+シフトで働く医療従事者向けのシフト作成ツール。最初の対象は臨床工学技士です。
+
+> 開発中です。初期設定から、休暇希望の収集、シフトの自動作成、手直し、公開、印刷まで動きます。実際の施設での検証はまだ行っていません。
+
+- [自分のFirebaseに導入する](docs/self-hosting.md)
+- [開発プラン](docs/plan.md)
+- [自動作成の検証結果](docs/spike-solver.md)
+- [貢献ガイド](CONTRIBUTING.md) / [脆弱性の報告](SECURITY.md)
+
+## できること
+- チャット形式の質問に答える初期設定
+- スタッフがスマホから出す休暇希望の収集
+- 習熟度、相性、希望、連勤、当直、オンコールを考慮した自動作成
+- 表からの手直しと、違反や人員不足の表示
+- スタッフへの公開、CSV・印刷・PDF
+
+ログイン画面の「ログインせずにデモを試す」（`/demo`）で、架空の30名のデータを使って試せます。
+
+## 開発
+Node.js 24 と Java 21 以上が必要です。Firebaseのアカウントは不要です。
+
+```sh
+npm install
+npm run emulators          # 1つ目の端末: 手元で動くFirebase
+npm run seed               # 2つ目の端末: 開発用の病院を用意
+npm run dev                # http://localhost:5173
+npm run electron           # Electron版
+```
+
+### テスト
+```sh
+npm run typecheck
+npm test                   # 自動作成・検算・PC版の保存
+npm run test:emulator      # 権限ルール・Firestore版の保存・画面の通し操作（EdgeかChromeを使用）
+npm run test:electron      # Electron版
+```
+
+### 構成
+| 場所 | 内容 |
+|---|---|
+| `src/domain` | データの型、シフト案の検算、矛盾の検出 |
+| `src/solver` | 自動作成 |
+| `src/data` | 保存処理。`store.ts` を Firestore版とPC版が実装する |
+| `src/app` | 画面 |
+| `firestore.rules` | 病院間の分離と権限 |
+| `scripts/setup.ts` | 導入コマンド |
+
+## ライセンス
+[AGPL-3.0](LICENSE)

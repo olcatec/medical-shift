@@ -1,0 +1,23 @@
+name: 改善の提案
+description: 足りない条件、使いにくい画面、新しい職種への対応など
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **このIssueは誰でも見られます。** 実在する職員や施設の情報は書かないでください。
+        シフト作成に絞ったツールのため、有休残日数、勤怠、給与計算、患者情報は扱いません。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること
+      description: 職種、おおよその人数、勤務の組み方など、背景も分かると助かります。
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: どうなるとよいか
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 今はどうしているか

@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { check } from '../src/domain/check.ts'
+import { findConflicts } from '../src/domain/conflicts.ts'
+import type { Cell, Plan, Problem } from '../src/domain/types.ts'
+import { small } from './helpers.ts'
+
+const CELLS: Record<string, Cell> = {
+  日: { sectionId: 'a', night: false, after: false, onCall: null },
+  当: { sectionId: 'a', night: true, after: false, onCall: null },
+  明: { sectionId: null, night: false, after: true, onCall: null },
+  休: { sectionId: null, night: false, after: false, onCall: null },
+}
+const plan = (...rows: string[]): Plan => rows.map((r) => [...r].map((c) => CELLS[c]!))
+const codes = (p: Problem, q: Plan) => new Set(check(p, q).map((i) => i.code))
+
+describe('検算', () => {
+  const p = small({ offTarget: 2 }, 3)
+  const ok = plan('当明日日当明休', '日当明日日休当', '休日当明日日日')
+
+  it('連勤・当直明け・間隔の違反を検出する', () => {
+    expect(codes(p, plan('日日日日日日休', '休休休休休休休', '休休休休休休休'))).toContain('consecutive')
+    expect(codes(p, plan('当日休休休休休', '休休休休休休休', '休休休休休休休'))).toContain('after-night')
+    expect(codes(p, plan('当明当明休休休', '休休休休休休休', '休休休休休休休'))).toContain('night-gap')
+  })
+
+  it('月末の当直は、翌月の初日の明けまで連勤に数える', () => {
+    expect(codes(p, plan('休休日日日日当', '休休休休休休休', '休休休休休休休'))).toContain('consecutive')
+    expect(codes(p, plan('休休休日日日当', '休休休休休休休', '休休休休休休休'))).not.toContain('consecutive')
+  })
+
+  it('前月末の当直による初日の明けは違反にしないが、続けて働くと違反になる', () => {
+    const q = small({ carry: { s0: { consecutive: 5, daysSinceNight: 1 } } }, 3)
+    expect(codes(q, plan('明休日日休休休', '休休休休休休休', '休休休休休休休'))).not.toContain('consecutive')
+    expect(codes(q, plan('明日休日休休休', '休休休休休休休', '休休休休休休休'))).toContain('consecutive')
+  })
+
+  it('問題のない案では必須条件の違反を出さない', () => {
+    expect(check(small({ maxConsecutive: 6 }, 3), ok).filter((i) => i.severity === 'error')).toEqual([])
+  })
+
+  it('習熟度・当直可否・必須の休み・固定の違反を検出する', () => {
+    const edit = (f: (q: Problem) => void) => { const q = structuredClone(p); f(q); return codes(q, ok) }
+    expect(edit((q) => { q.staff[1]!.skills.a = 0 })).toContain('unskilled')
+    expect(edit((q) => { for (const s of q.staff) s.skills.a = 1 })).toContain('trainee-alone')
+    expect(edit((q) => { q.staff[0]!.canNight = false })).toContain('night-ineligible')
+    expect(edit((q) => { q.requests.push({ staffId: 's0', day: 0, type: 'off' }) })).toContain('required-off')
+    expect(edit((q) => { q.locks.push({ staffId: 's0', day: 6, sectionId: 'a', night: false, onCall: null }) })).toContain('lock')
+  })
+
+  it('人員不足と相性を警告する', () => {
+    const q = small({ affinities: [{ a: 's0', b: 's1', strength: 'avoid' }] }, 3)
+    const got = codes(q, plan('当明休休休休休', '当明休休休休休', '休休休休休休休'))
+    for (const c of ['section-short', 'night-short', 'affinity-avoid', 'off-count'] as const) expect(got).toContain(c)
+  })
+})
+
+describe('オンコールの検算', () => {
+  const everyday = { weekday: 1, saturday: 1, sunday: 1, holiday: 1 }
+  const make = (skipLevel: 2 | 3 | null) => {
+    const p = small({ offTarget: 7, maxOffCut: 7 }, 3)
+    p.sections[0]!.onCall = { need: everyday, skipLevel }
+    return p
+  }
+  const night = plan('当明休休休休休', '休休休休休休休', '休休休休休休休') // s0 はリーダー
+  const shortDays = (p: Problem, q: Plan) => check(p, q).filter((i) => i.code === 'oncall-short').map((i) => i.day)
+
+  it('当直者の習熟度に応じて、必要かどうかが変わる', () => {
+    expect(shortDays(make(null), night)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(shortDays(make(3), night)).toEqual([1, 2, 3, 4, 5, 6])
+    const p = make(3)
+    p.staff[0]!.skills.a = 2
+    expect(shortDays(p, night)).toContain(0)
+    p.sections[0]!.onCall!.skipLevel = 2
+    expect(shortDays(p, night)).not.toContain(0)
+  })
+  it('当直・明け・必須の休みの日と、独り立ち前の人には付けられない', () => {
+    const at = (staff: number, day: number, edit = (_: Problem) => {}) => {
+      const p = make(null), q = structuredClone(night)
+      q[staff]![day]!.onCall = 'a'
+      edit(p)
+      return check(p, q).filter((i) => i.severity === 'error').map((i) => i.code)
+    }
+    expect(at(1, 3)).toEqual([])
+    expect(at(0, 0)).toContain('oncall-invalid')
+    expect(at(0, 1)).toContain('oncall-invalid')
+    expect(at(1, 3, (p) => { p.staff[1]!.skills.a = 1 })).toContain('oncall-invalid')
+    expect(at(1, 3, (p) => { p.staff[1]!.canOnCall = false })).toContain('oncall-invalid')
+    expect(at(1, 3, (p) => { p.requests.push({ staffId: 's1', day: 3, type: 'off' }) })).toContain('required-off')
+  })
+})
+
+describe('矛盾の事前検出', () => {
+  it.each<[string, Partial<Problem>, string]>([
+    ['初日が明けの人の必須の休み', {
+      carry: { s0: { consecutive: 1, daysSinceNight: 1 } }, requests: [{ staffId: 's0', day: 0, type: 'off' }],
+    }, 'off-after-night'],
+    ['勤務を固定した日の必須の休み', {
+      locks: [{ staffId: 's0', day: 2, sectionId: 'a', night: false, onCall: null }], requests: [{ staffId: 's0', day: 2, type: 'off' }],
+    }, 'off-locked'],
+    ['固定した当直の翌日の勤務', {
+      locks: [{ staffId: 's0', day: 1, sectionId: 'a', night: true, onCall: null }, { staffId: 's0', day: 2, sectionId: 'a', night: false, onCall: null }],
+    }, 'lock-after-night'],
+    ['日勤のない平日の当直', { locks: [{ staffId: 's0', day: 1, sectionId: null, night: true, onCall: null }] }, 'lock-night-day'],
+    ['近すぎる当直', {
+      locks: [{ staffId: 's0', day: 1, sectionId: 'a', night: true, onCall: null }, { staffId: 's0', day: 3, sectionId: 'a', night: true, onCall: null }],
+    }, 'lock-night-gap'],
+    ['設定から消した部門の固定', { locks: [{ staffId: 's0', day: 1, sectionId: 'gone', night: false, onCall: null }] }, 'lock-removed'],
+    ['不要になったオンコールの固定', { locks: [{ staffId: 's0', day: 1, sectionId: null, night: false, onCall: 'a' }] }, 'lock-removed'],
+    ['月末の当直で上限を超える固定', {
+      locks: [2, 3, 4, 5, 6].map((day) => ({ staffId: 's0', day, sectionId: 'a', night: day === 6, onCall: null })),
+    }, 'consecutive'],
+    ['当直と同じ日のオンコール', { locks: [{ staffId: 's0', day: 1, sectionId: 'a', night: true, onCall: 'a' }] }, 'lock-oncall'],
+  ])('%s', (_, over, code) => {
+    expect(findConflicts(small(over)).map((c) => c.code)).toContain(code)
+  })
+
+  it('矛盾がなければ空を返す', () => expect(findConflicts(small())).toEqual([]))
+})
