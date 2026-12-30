@@ -1,9 +1,10 @@
 import type { User } from 'firebase/auth'
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, onSnapshot, query, runTransaction, setDoc, updateDoc, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import { fromFirestore } from './firestore.ts'
+import type { GrantDoc } from '../mcp/oauth.ts'
 import type { FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, OwnerInviteDoc, WithId } from './schema.ts'
 import type { OnError, Unsubscribe } from './store.ts'
 
@@ -29,6 +30,15 @@ export function openAccess(db: Firestore) {
       const d = await getDoc(facility(fid))
       return d.exists() ? (d.data() as FacilityDoc) : null
     },
+
+    // AIとの接続
+    setMcp: (fid: string, mcp: boolean) => updateDoc(facility(fid), { mcp }),
+    watchGrants(uid: string, next: (g: WithId<GrantDoc>[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(query(collection(db, 'mcpGrants'), where('uid', '==', uid)), (s) =>
+        next(s.docs.map((d) => ({ ...fromFirestore<GrantDoc>(d.data()), id: d.id }))), error)
+    },
+    /** サーバーで消えるまでは一覧に残す。通信が切れているのに「取り消せた」と見せないため、トランザクションで消す */
+    deleteGrant: (id: string) => runTransaction(db, async (t) => { t.delete(doc(db, 'mcpGrants', id)) }),
 
     // 最初の管理者
     watchOwnerInvites(email: string, next: (i: WithId<OwnerInviteDoc>[]) => void, error: OnError): Unsubscribe {

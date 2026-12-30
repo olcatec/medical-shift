@@ -1,9 +1,13 @@
 // Electron版: 初期設定から希望の入力までと、再起動後もデータが残ること、自動作成が動くこと
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { Client } from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright'
+import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
 
 const dir = await mkdtemp(path.join(tmpdir(), 'medical-shift-'))
 const launch = async () => {
@@ -173,6 +177,56 @@ try {
   await page.getByText(/^違反: 心カテの責任者が登録されていません/).waitFor()
   assert.equal(await page.getByText(/^違反: (?!.*責任者)/).count(), 0)
 
+  // AIとの接続。許可するまでは使えず、許可すると開いている画面にも反映される
+  const connect = async (command: string, args: string[], mode: 'auto' | 'legacy') => {
+    const client = new Client({ name: 'e2e', version: '1' }, { versionNegotiation: { mode } })
+    await client.connect(new StdioClientTransport({ command, args, stderr: 'ignore' }))
+    return { client, call: async (name: string, args = {}) => {
+      const r = await client.callTool({ name, arguments: args }, { timeout: 60_000 }) as { isError?: boolean; content: { text: string }[] }
+      return `${r.isError ? 'ERROR ' : ''}${r.content[0]!.text}`
+    } }
+  }
+  const month = (await page.evaluate(() => location.hash)).match(/\d{4}-\d{2}/)?.[0] ?? addMonths(thisMonth(), 1)
+  const info = await page.evaluate(() => window.desktop!.mcpInfo())
+  assert.equal(info.on, false)
+  const mcp = await connect(info.command, [...info.args, `--user-data-dir=${dir}`], 'auto')
+  assert.equal(mcp.client.getNegotiatedProtocolVersion(), '2026-07-28')
+  assert.ok((await mcp.client.listTools()).tools.some((t) => t.name === 'create_draft'))
+  assert.match(await mcp.call('get_overview'), /^ERROR シフト作成アプリに接続できません/)
+  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await page.getByLabel('このPCのAIからの接続を許可する').check()
+  await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ai-pc.png`, fullPage: true })
+  assert.match(await mcp.call('get_overview'), /施設管理者/)
+  const jiro = (await mcp.call('list_staff')).match(/- ([^、]+)、技士 二郎/)![1]!
+  await page.getByRole('link', { name: '休暇希望' }).click()
+  assert.match(await mcp.call('set_requests', { month, staffId: jiro, changes: [{ day: 4, type: 'noNight' }] }), /保存しました/)
+  await page.getByRole('button', { name: '技士 二郎 4日: 当直・オンコール免除' }).waitFor()
+  assert.match(await mcp.call('create_draft', { month }), /下書きを作りました/)
+
+  // Claude Desktop 用のファイルを取り出し、これまでの仕様のクライアントからもつながる
+  const bundle = path.join(dir, 'x.mcpb'), unpacked = path.join(dir, 'unpacked')
+  await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, bundle)
+  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await click('接続用のファイルを保存')
+  await page.getByText('保存しました').waitFor()
+  await mkdir(unpacked)
+  execFileSync(path.join(process.env.SystemRoot!, 'System32', 'tar.exe'), ['-xf', bundle, '-C', unpacked])
+  const manifest = JSON.parse(await readFile(path.join(unpacked, 'manifest.json'), 'utf8'))
+  assert.deepEqual([manifest.name, manifest.server.entry_point], ['medical-shift', 'server.js'])
+  // このテストのデータの場所を使わせる
+  const script = path.join(unpacked, 'server.cjs')
+  await writeFile(script, (await readFile(path.join(unpacked, 'server.js'), 'utf8')).replace('"--mcp"', `"--mcp",${JSON.stringify(`--user-data-dir=${dir}`)}`))
+  const old = await connect(process.execPath, [script], 'legacy')
+  assert.match(await old.call('get_draft', { month }), /下書き/)
+  await page.getByLabel('このPCのAIからの接続を許可する').uncheck()
+  await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor({ state: 'detached' })
+  assert.match(await old.call('get_overview'), /^ERROR/)
+  await page.getByLabel('このPCのAIからの接続を許可する').check()
+  await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
+  await Promise.all([mcp.client.close(), old.client.close()])
+  await page.getByRole('link', { name: 'シフト作成' }).click()
+
   // PDF
   const pdf = path.join(dir, 'out.pdf')
   await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, pdf)
@@ -230,8 +284,10 @@ try {
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('技士 一郎の氏名').waitFor()
 
-  // データファイルが壊れても、バックアップから戻せる
+  // データファイルが壊れても、バックアップから戻せる。閉じると、AIとの接続に使う情報も消える
+  await readFile(path.join(dir, 'mcp.json'))
   await app.close()
+  await assert.rejects(readFile(path.join(dir, 'mcp.json')))
   await writeFile(path.join(dir, 'data.json'), '{"format":"medical')
   ;({ app, page } = await launch())
   page.on('dialog', (d) => d.accept())

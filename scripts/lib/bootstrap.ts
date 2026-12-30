@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto'
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
 /** このアプリが最上位に置くコレクション */
-const OWN = ['facilities', 'ownerInvites', 'platformAdmins']
+const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants']
 
 export interface Target {
   projectId: string

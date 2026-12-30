@@ -47,7 +47,8 @@ export const COLLECTIONS: CollectionName[] = [
 export type WithId<T> = T & { id: string }
 
 // ここから下は、ログインのあるFirebase版だけで使う
-export interface FacilityDoc { name: string; suspended: boolean }
+/** mcp: 管理者がAIとの接続を許可しているか */
+export interface FacilityDoc { name: string; suspended: boolean; mcp?: boolean }
 export interface MemberDoc { uid: string; role: Role; staffId: string | null; name: string; email: string }
 export interface InviteDoc { facilityName: string; expiresAt: Date }
 export interface JoinRequestDoc { uid: string; name: string; email: string; inviteCode: string }

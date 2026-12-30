@@ -46,6 +46,9 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
     return doc ? { ...structuredClone(doc), id } : null
   }
 
+  const list = (c: CollectionName, filter: object = {}) => Object.keys(data[c]).sort().map((id) => read(c, id))
+    .filter((doc) => Object.entries(filter).every(([k, v]) => (doc as Record<string, unknown>)[k] === v)) as never
+
   /** 書き込みに失敗したら、画面にも反映しない */
   const update = (make: () => Data, changed: readonly CollectionName[]) => {
     const job = queue.then(async () => {
@@ -60,11 +63,10 @@ export async function openLocalStore(persistence: Persistence): Promise<Facility
 
   return {
     newId: () => crypto.randomUUID().replaceAll('-', '').slice(0, 20),
-    watch: (c, next, _, filter) => listen(c, () => {
-      const matches = (doc: object | null) => Object.entries(filter ?? {}).every(([k, v]) => (doc as Record<string, unknown>)[k] === v)
-      next(Object.keys(data[c]).sort().map((id) => read(c, id)).filter(matches) as never)
-    }),
+    watch: (c, next, _, filter) => listen(c, () => next(list(c, filter))),
     watchDoc: (c, id, next) => listen(c, () => next(read(c, id) as never)),
+    list: async (c, filter) => { await queue; return list(c, filter) },
+    get: async (c, id) => { await queue; return read(c, id) as never },
     commit: (writes) => update(() => {
       const draft: Data = { ...data }
       for (const w of writes) {

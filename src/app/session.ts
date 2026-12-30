@@ -35,6 +35,9 @@ export const session = shallowReactive({
 export const isPlanner = computed(() => session.current?.role === 'admin' || session.current?.role === 'scheduler')
 /** 全データの書き出しと置き換えができる人。PC版では使う人全員 */
 export const isKeeper = computed(() => session.current?.role === 'admin')
+/** AIとの接続の画面を出すか。Web版では、使える環境で、管理者が許可している場合だけ（管理者には常に出す） */
+export const hasAi = computed(() => session.demo ? false : session.mode === 'local' ? !!desktop
+  : !!session.current && !!cloud?.config.mcp && (isAdmin.value || !!session.current.facility.mcp))
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
 
 let cloud: { config: AppConfig; auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null
@@ -49,6 +52,7 @@ export async function startSession() {
     if (desktop) {
       const store = markRaw(await openLocalStore(desktop))
       desktop.onClosing(async () => { await store.readAll() })
+      desktop.onTool(async (name, args) => (await import('./desktopTools.ts')).runDesktopTool(store, name, args))
       session.current = {
         facilityId: null, facility: { name: '', suspended: false }, role: 'admin', staffId: null,
         store,

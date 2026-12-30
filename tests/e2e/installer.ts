@@ -1,6 +1,8 @@
 // インストール → 更新 → アンインストールを、本物のインストーラーで確かめる。
 // 実行したPCにアプリを入れて消すため、使い捨てのCI環境でだけ動かす
 import assert from 'node:assert/strict'
+import { Client } from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -87,6 +89,15 @@ try {
   await page.getByText('今の版: 0.1.1').waitFor()
   await page.getByText('最新です').waitFor()
   await page.getByRole('listitem').filter({ hasText: '更新する前' }).waitFor()
+
+  // インストールした本体が、AIからの接続口としても動く
+  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await page.getByLabel('このPCのAIからの接続を許可する').check()
+  await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
+  const mcp = new Client({ name: 'e2e', version: '1' }, { versionNegotiation: { mode: 'auto' } })
+  await mcp.connect(new StdioClientTransport({ command: exe, args: ['--mcp'], stderr: 'inherit' }))
+  assert.match(JSON.stringify(await mcp.callTool({ name: 'list_staff', arguments: {} })), /更新前の人/)
+  await mcp.close()
   await browser.close().catch(() => {})
   if (running()) execFileSync('taskkill', ['/F', '/IM', 'medical-shift.exe'])
   await until('終了', () => !running())

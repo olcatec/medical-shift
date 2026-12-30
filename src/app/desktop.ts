@@ -2,6 +2,8 @@ import type { Persistence } from '../data/local.ts'
 import type { State } from '../../electron/updater.js'
 
 export interface Backup { name: string; kind: 'daily' | 'restore' | 'import' | 'update' | 'broken'; time: number }
+/** AIの設定に書く、接続口の起動方法 */
+export interface McpInfo { on: boolean; command: string; args: string[] }
 export interface UpdateInfo { current: string; auto: boolean; state: State }
 
 declare global {
@@ -19,6 +21,12 @@ declare global {
       checkUpdate(): Promise<UpdateInfo>
       setAutoUpdate(on: boolean): Promise<UpdateInfo>
       installUpdate(): Promise<void>
+      mcpInfo(): Promise<McpInfo>
+      setMcp(on: boolean): Promise<McpInfo>
+      /** Claude Desktop に追加するファイルを保存する。やめたら false */
+      saveMcpBundle(): Promise<boolean>
+      /** AIから頼まれた操作。結果の文字列を返す */
+      onTool(f: (name: string, args: unknown) => Promise<string>): void
       onUpdateState(f: (s: State) => void): void
     }
   }

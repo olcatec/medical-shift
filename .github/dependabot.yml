@@ -12,6 +12,13 @@ updates:
       # 16以降はJava 25が必要。導入する施設の負担になるため15系を使う
       - dependency-name: firebase-tools
         update-types: ['version-update:semver-major']
+  - package-ecosystem: npm
+    directory: /functions
+    schedule: { interval: weekly, timezone: Asia/Tokyo }
+    cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, timezone: Asia/Tokyo }

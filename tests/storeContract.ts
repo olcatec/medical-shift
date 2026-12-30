@@ -46,6 +46,9 @@ export function storeContract(open: () => Promise<FacilityStore>) {
     await s.commit([set('2027-01'), set('2027-02')])
     const v = await until<{ id: string }[]>((n) => s.watch('requests', n, undefined, { month: '2027-02' }), (x) => x.length > 0)
     expect(v.map((x) => x.id)).toEqual(['2027-02_a'])
+    expect(await s.list('requests', { month: '2027-02' })).toEqual(v)
+    expect(await s.get('requests', '2027-02_a')).toEqual(v[0])
+    expect(await s.get('requests', '2027-03_a')).toBeNull()
   })
 
   it('全データを書き出し、別の保存先へそのまま移せる', async () => {

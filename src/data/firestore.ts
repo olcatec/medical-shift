@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocsFromServer, onSnapshot, query, Timestamp, where, writeBatch, type DocumentData, type Firestore, type WriteBatch,
+  collection, doc, getDocFromServer, getDocsFromServer, onSnapshot, query, Timestamp, where, writeBatch, type DocumentData, type Firestore, type WriteBatch,
 } from 'firebase/firestore'
 import { plain } from './plain.ts'
 import { COLLECTIONS } from './schema.ts'
@@ -23,6 +23,7 @@ const BATCH = { docs: 400, chars: 2_000_000 }
 export function openFirestoreStore(db: Firestore, facilityId: string, onPending = (_: 1 | -1) => {}): FacilityStore {
   const col = (name: string) => collection(db, 'facilities', facilityId, name)
   const decode = (id: string, data: DocumentData) => ({ ...fromFirestore<object>(data), id }) as never
+  const filtered = (c: string, filter: object) => query(col(c), ...Object.entries(filter).map(([k, v]) => where(k, '==', v)))
   const fail = (e: Error) => console.error(e)
   async function send(fill: (batch: WriteBatch) => void) {
     const batch = writeBatch(db)
@@ -56,9 +57,14 @@ export function openFirestoreStore(db: Firestore, facilityId: string, onPending 
     },
     newId: () => doc(col('staff')).id,
     watch: (c, next, error = fail, filter = {}) =>
-      onSnapshot(query(col(c), ...Object.entries(filter).map(([k, v]) => where(k, '==', v))), (s) => next(s.docs.map((d) => decode(d.id, d.data()))), error),
+      onSnapshot(filtered(c, filter), (s) => next(s.docs.map((d) => decode(d.id, d.data()))), error),
     watchDoc: (c, id, next, error = fail) =>
       onSnapshot(doc(col(c), id), (d) => next(d.exists() ? decode(d.id, d.data()) : null), error),
+    list: async (c, filter = {}) => (await getDocsFromServer(filtered(c, filter))).docs.map((d) => decode(d.id, d.data())),
+    async get(c, id) {
+      const d = await getDocFromServer(doc(col(c), id))
+      return d.exists() ? decode(d.id, d.data()) : null
+    },
     commit: (writes) => send((batch) => {
       for (const w of writes) {
         const ref = doc(col(w.collection), w.id)

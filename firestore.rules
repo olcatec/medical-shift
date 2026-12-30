@@ -54,6 +54,11 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid));
     }
 
+    // AIとの接続。作成と更新はサーバーだけが行い、本人は一覧と取り消しができる。発行前の mcpCodes は誰も読めない
+    match /mcpGrants/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // 自分が所属する病院の一覧
     match /{path=**}/members/{uid} {
       allow list: if signedIn() && resource.data.uid == request.auth.uid;
@@ -62,9 +67,10 @@ service cloud.firestore {
     match /facilities/{fid} {
       function validFacility() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['name', 'suspended'])
+        return d.keys().hasOnly(['name', 'suspended', 'mcp'])
           && d.name is string && d.name.size() > 0 && d.name.size() <= 100
-          && d.suspended is bool;
+          && d.suspended is bool
+          && d.get('mcp', false) is bool;
       }
       allow get: if isPlatformAdmin()
         || (signedIn() && exists(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid)));

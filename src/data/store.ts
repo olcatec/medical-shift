@@ -19,6 +19,9 @@ export interface FacilityStore {
   watchDoc<K extends CollectionName>(
     collection: K, id: string, next: (doc: WithId<Collections[K]> | null) => void, error?: OnError,
   ): Unsubscribe
+  /** 今の内容を1回だけ読む */
+  list<K extends CollectionName>(collection: K, filter?: Partial<Collections[K]>): Promise<WithId<Collections[K]>[]>
+  get<K extends CollectionName>(collection: K, id: string): Promise<WithId<Collections[K]> | null>
   /** すべて成功するか、すべて失敗するかのどちらかになる */
   commit(writes: Write[]): Promise<void>
   /** 全データを読む。バックアップと移行に使う */
