@@ -4,6 +4,11 @@
   "private": true,
   "description": "臨床工学技士など、シフトで働く医療従事者向けのシフト作成ツール",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/olcatec/medical-shift.git"
+  },
+  "bugs": "https://github.com/olcatec/medical-shift/issues",
   "type": "module",
   "scripts": {
     "dev": "vite",

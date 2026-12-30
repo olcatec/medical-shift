@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 脆弱性の報告
+    url: https://github.com/olcatec/medical-shift/security/advisories/new
+    about: ほかの病院のデータが見える、権限のない操作ができる、などの問題は、公開のIssueに書かずこちらから知らせてください。

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { inspect, isEmail, isProjectId, registerFacility } from './lib/bootstrap.ts'
+import { inspect, isEmail, isProjectId, registerFacility, waitForAccess } from './lib/bootstrap.ts'
 
 const require = createRequire(import.meta.url)
 const CLI = require.resolve('firebase-tools/lib/bin/firebase.js')
@@ -77,6 +77,10 @@ async function main() {
   公開先        https://${projectId}.web.app\n`)
   if (args['dry-run']) return console.log('確認だけを行いました。何も変更していません。')
   if (!args.yes && !/^y(es)?$/i.test(await input.question('実行しますか？ [y/N]: '))) return console.log('中止しました。何も変更していません。')
+
+  if (!await waitForAccess(target, () => console.log('プロジェクトの権限が反映されるのを待っています。作成した直後は数分かかります。'))) {
+    throw new Stop(`5分待ちましたが、プロジェクト ${projectId} を操作できません。作成した直後なら、しばらくしてからもう一度実行してください。続く場合は、${account} がプロジェクトの「オーナー」か確認してください。`)
+  }
 
   const vite = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { stdio: 'inherit' })
   if (vite.status !== 0) throw new Stop('アプリのビルドに失敗しました。')

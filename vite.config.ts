@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import { copyFileSync, existsSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import tailwind from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
@@ -13,9 +13,19 @@ const localConfig = {
   },
 }
 
+/** 自動作成のWorkerは別にビルドされ、ライセンスの一覧から漏れるため、HiGHSを書き足す */
+const solverLicense = {
+  name: 'solver-license',
+  apply: 'build' as const,
+  writeBundle({ dir }: { dir?: string }) {
+    if (dir && existsSync(path.join(dir, 'licenses.txt'))) appendFileSync(path.join(dir, 'licenses.txt'), `\n## HiGHS / highs-js (MIT)\n\n${readFileSync('node_modules/highs/LICENSE', 'utf8')}`)
+  },
+}
+
 export default defineConfig({
-  plugins: [vue(), tailwind(), localConfig],
+  plugins: [vue(), tailwind(), localConfig, solverLicense],
   worker: { format: 'es' },
+  build: { license: { fileName: 'licenses.txt' } },
   test: {
     testTimeout: 60_000,
     projects: [

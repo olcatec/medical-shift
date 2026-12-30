@@ -140,6 +140,11 @@ try {
   await page.waitForFunction(() => !(document.evaluate('//button[text()="PDF"]', document, null, 9).singleNodeValue as HTMLButtonElement).disabled)
   assert.equal((await readFile(pdf)).subarray(0, 5).toString(), '%PDF-')
 
+  // 同梱ソフトウェアのライセンスを読める
+  const [licenses] = await Promise.all([app.waitForEvent('window'), page.getByRole('link', { name: '使用しているソフトウェア' }).click()])
+  await licenses.getByText('HiGHS / highs-js').waitFor()
+  await licenses.close()
+
   // デモ: 架空の30名で自動作成する。自分のデータは変わらない
   const before = await readFile(path.join(dir, 'data.json'), 'utf8')
   await page.goto('app://local/#/demo')

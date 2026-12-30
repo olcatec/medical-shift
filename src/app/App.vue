@@ -48,6 +48,6 @@ const allowed = computed(() =>
       <p v-else-if="!allowed">このページを開く権限がありません。</p>
       <RouterView v-else :key="session.current.facilityId ?? (session.demo ? 'demo' : 'local')" />
     </main>
-    <footer class="px-4 pb-4 text-center text-xs text-slate-500 print:hidden">medical-shift（AGPL-3.0）・<a :href="sourceUrl" target="_blank" rel="noreferrer" class="underline">ソースコード</a></footer>
+    <footer class="px-4 pb-4 text-center text-xs text-slate-500 print:hidden">medical-shift（AGPL-3.0）・<a :href="sourceUrl" target="_blank" rel="noreferrer" class="underline">ソースコード</a>・<a href="/licenses.txt" target="_blank" class="underline">使用しているソフトウェア</a></footer>
   </div>
 </template>

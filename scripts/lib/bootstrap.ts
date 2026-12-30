@@ -21,6 +21,23 @@ async function call<T>(t: Target, path: string, body: object): Promise<T> {
   return res.json() as Promise<T>
 }
 
+/**
+ * プロジェクトを作った直後は、自分の権限が反映されるまで数分かかり、その間はAPIの確認が403になる。
+ * 使えるようになるまで待ち、時間内に使えれば true を返す。
+ */
+export async function waitForAccess(t: Target, onWait: () => void, interval = 10_000, tries = 30): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (i === 1) onWait()
+    if (i > 0) await new Promise((r) => setTimeout(r, interval))
+    const res = await fetch(`https://serviceusage.googleapis.com/v1/projects/${t.projectId}/services/firestore.googleapis.com`, {
+      headers: { Authorization: `Bearer ${t.token}`, 'x-goog-user-project': t.projectId },
+    })
+    if (res.ok) return true
+    if (res.status !== 403 && res.status !== 429 && res.status < 500) throw new Error(`Service Usage ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  }
+  return false
+}
+
 export type ProjectState = 'empty' | 'installed' | 'foreign'
 
 /** 別のアプリのデータがあるプロジェクトを、誤って上書きしないために調べる */

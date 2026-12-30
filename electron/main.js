@@ -63,6 +63,7 @@ app.whenReady().then(() => {
   })
   window.webContents.on('will-navigate', (e) => { if (!e.url.startsWith('app://local/')) e.preventDefault() })
   window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === 'app://local/licenses.txt') return { action: 'allow' }
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
   })
