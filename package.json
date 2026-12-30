@@ -1,0 +1,28 @@
+{
+  "name": "medical-shift",
+  "version": "0.0.0",
+  "private": true,
+  "description": "臨床工学技士など、シフトで働く医療従事者向けのシフト作成ツール",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "highs": "^1.16.1",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "electron": "^45.8.3",
+    "playwright": "^1.66.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
+  }
+}

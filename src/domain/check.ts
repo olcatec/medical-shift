@@ -1,0 +1,92 @@
+import type { Cell, Plan, Problem } from './types.ts'
+
+export interface Issue {
+  /** error: 必ず守る条件の違反 / warn: 避けられなかった条件 */
+  severity: 'error' | 'warn'
+  code:
+    | 'required-off' | 'unskilled' | 'after-night' | 'consecutive' | 'night-gap'
+    | 'night-ineligible' | 'trainee-alone' | 'lock' | 'cell'
+    | 'section-short' | 'leader-short' | 'night-short' | 'night-skill-short'
+    | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish'
+  day: number | null
+  staffIds: string[]
+  sectionId?: string
+  amount: number
+}
+
+export const isOff = (c: Cell) => c.sectionId === null && !c.night && !c.after
+
+/**
+ * シフト案の検算。手直し画面の警告にも使う。
+ * ソルバーの誤りを検出できるよう、solver/ のコードには依存させない。
+ */
+export function check(p: Problem, plan: Plan): Issue[] {
+  const issues: Issue[] = []
+  const add = (
+    severity: Issue['severity'], code: Issue['code'], day: number | null,
+    staffIds: string[], amount = 1, sectionId?: string,
+  ) => issues.push({ severity, code, day, staffIds, amount, ...(sectionId ? { sectionId } : {}) })
+  const row = new Map(p.staff.map((s, i) => [s.id, i]))
+  const cell = (staffId: string, day: number) => plan[row.get(staffId)!]![day]!
+
+  p.staff.forEach((s, i) => {
+    const cells = plan[i]!
+    const carry = p.carry[s.id]
+    let run = carry?.consecutive ?? 0
+    let lastNight = carry?.daysSinceNight != null ? -carry.daysSinceNight : -Infinity
+    cells.forEach((c, d) => {
+      const shouldBeAfter = d === 0 ? carry?.daysSinceNight === 1 : cells[d - 1]!.night
+      if (c.after !== shouldBeAfter) add('error', 'after-night', d, [s.id])
+      if (c.after && (c.sectionId !== null || c.night)) add('error', 'after-night', d, [s.id])
+      const dayAndNight = p.night.includesDay && p.days[d]!.kind === 'weekday'
+      if (c.night && dayAndNight !== (c.sectionId !== null)) add('error', 'cell', d, [s.id])
+      if (c.night) {
+        if (!s.canNight) add('error', 'night-ineligible', d, [s.id])
+        if (d - lastNight < p.night.minGap) add('error', 'night-gap', d, [s.id])
+        lastNight = d
+      }
+      if (c.sectionId !== null && (s.skills[c.sectionId] ?? 0) === 0) {
+        add('error', 'unskilled', d, [s.id], 1, c.sectionId)
+      }
+      run = isOff(c) ? 0 : run + 1
+      if (run > p.maxConsecutive) add('error', 'consecutive', d, [s.id])
+    })
+    const offs = cells.filter(isOff).length
+    if (offs !== p.offTarget) add('warn', 'off-count', null, [s.id], offs - p.offTarget)
+  })
+
+  p.days.forEach((day, d) => {
+    for (const k of p.sections) {
+      const here = p.staff.filter((_, i) => plan[i]![d]!.sectionId === k.id)
+      const at = (min: number) => here.filter((s) => (s.skills[k.id] ?? 0) >= min).length
+      const { need, leaders } = k.demand[day.kind]
+      const trainees = here.filter((s) => s.skills[k.id] === 1)
+      if (at(2) < need) add('warn', 'section-short', d, [], need - at(2), k.id)
+      if (at(3) < leaders) add('warn', 'leader-short', d, [], leaders - at(3), k.id)
+      if (trainees.length > at(3)) add('error', 'trainee-alone', d, trainees.map((s) => s.id), 1, k.id)
+    }
+    const onNight = p.staff.filter((_, i) => plan[i]![d]!.night)
+    if (onNight.length < p.night.need) add('warn', 'night-short', d, [], p.night.need - onNight.length)
+    for (const r of p.night.skills) {
+      const n = onNight.filter((s) => (s.skills[r.sectionId] ?? 0) >= r.minLevel).length
+      if (n < r.count) add('warn', 'night-skill-short', d, [], r.count - n, r.sectionId)
+    }
+    for (const f of p.affinities) {
+      if (cell(f.a, d).night && cell(f.b, d).night) {
+        add('warn', f.strength === 'strong' ? 'affinity-strong' : 'affinity-avoid', d, [f.a, f.b])
+      }
+    }
+  })
+
+  for (const r of p.requests) {
+    const off = isOff(cell(r.staffId, r.day))
+    if (r.type === 'off' && !off) add('error', 'required-off', r.day, [r.staffId])
+    if (r.type === 'offWish' && !off) add('warn', 'off-wish', r.day, [r.staffId])
+    if (r.type === 'workWish' && off) add('warn', 'work-wish', r.day, [r.staffId])
+  }
+  for (const l of p.locks) {
+    const c = cell(l.staffId, l.day)
+    if (c.sectionId !== l.sectionId || c.night !== l.night) add('error', 'lock', l.day, [l.staffId])
+  }
+  return issues
+}
