@@ -47,9 +47,11 @@ export function useCloud() {
 export async function startSession() {
   try {
     if (desktop) {
+      const store = markRaw(await openLocalStore(desktop))
+      desktop.onClosing(async () => { await store.readAll() })
       session.current = {
         facilityId: null, facility: { name: '', suspended: false }, role: 'admin', staffId: null,
-        store: markRaw(await openLocalStore(desktop)),
+        store,
       }
       session.phase = 'signed-in'
       return
