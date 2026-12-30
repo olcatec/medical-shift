@@ -49,6 +49,7 @@ npm run test:electron      # Electron版
 | `firestore.rules` | 病院間の分離と権限 |
 | `electron` | PC版の本体。保存、バックアップ、更新 |
 | `scripts/setup.ts` | 導入コマンド |
+| `site` | 紹介ページ。画像は `scripts/site-shots.ts` で撮り直す |
 | `scripts/package.ts`、`scripts/release.ts` | PC版のインストーラーと、更新の署名 |
 
 ## ライセンス
