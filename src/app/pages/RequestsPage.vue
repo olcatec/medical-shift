@@ -6,7 +6,7 @@ import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, type RequestType } from '..
 import CopyText from '../components/CopyText.vue'
 import NumberField from '../components/NumberField.vue'
 import RequestPicker from '../components/RequestPicker.vue'
-import { session } from '../session.ts'
+import { hasNotify, session, tellStaff } from '../session.ts'
 import { byOrder, useData } from '../useData.ts'
 import { useOptimistic } from '../useOptimistic.ts'
 import { useTask } from '../useTask.ts'
@@ -34,8 +34,13 @@ watch([month, period], ([, p]) => {
   deadline.value = p?.deadline ? dateOf(p.deadline) : usual > dateOf(new Date()) ? usual : nextWeek
   offTarget.value = p?.offTarget ?? days.value.filter((d) => d.kind !== 'weekday').length
 }, { immediate: true })
-const savePeriod = () => run(() => store.commit([{ type: 'set', collection: 'periods', id: month.value,
-  data: { deadline: local ? null : endOfDay(deadline.value), offTarget: offTarget.value } }]))
+const notify = ref(true)
+const savePeriod = () => run(async () => {
+  const id = month.value, first = !period.value
+  await store.commit([{ type: 'set', collection: 'periods', id,
+    data: { deadline: local ? null : endOfDay(deadline.value), offTarget: offTarget.value } }])
+  if (first && hasNotify.value && notify.value) await tellStaff('opened', id)
+})
 const isOpen = computed(() => !!period.value?.deadline && period.value.deadline > new Date())
 
 const message = computed(() => period.value?.deadline
@@ -68,6 +73,7 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
       <form class="flex flex-wrap items-center gap-4 text-sm" @submit.prevent="savePeriod">
         <label class="flex items-center gap-2">1人あたりの公休数 <NumberField v-model="offTarget" label="公休数" :max="31" />日</label>
         <label v-if="!local" class="flex items-center gap-2">希望の締切 <input v-model="deadline" class="input" type="date" required /></label>
+        <label v-if="hasNotify && !period" class="flex items-center gap-2"><input v-model="notify" type="checkbox" class="size-5" />スタッフに通知する</label>
         <button class="btn-primary" :disabled="busy">{{ period ? '変更を保存' : local ? '保存' : '募集を始める' }}</button>
       </form>
       <div v-if="message" class="mt-3 border-t border-slate-200 pt-3">

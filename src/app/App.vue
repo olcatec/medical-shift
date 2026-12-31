@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { signOut } from 'firebase/auth'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { installUpdate, update } from './update.ts'
@@ -8,7 +7,7 @@ import FacilityPicker from './pages/FacilityPicker.vue'
 import LoginPage from './pages/LoginPage.vue'
 import BackupList from './components/BackupList.vue'
 import { desktop } from './desktop.ts'
-import { hasAi, isAdmin, isKeeper, isPlanner, leaveDemo, leaveFacility, session, useCloud } from './session.ts'
+import { hasAi, hasNotify, isAdmin, isKeeper, isPlanner, leaveDemo, leaveFacility, logOut, session, useCloud } from './session.ts'
 
 const route = useRoute()
 const SOURCE_URL = 'https://github.com/olcatec/medical-shift'
@@ -45,6 +44,7 @@ addEventListener('beforeunload', (e) => { if (session.pending > 0) e.preventDefa
           <RouterLink v-if="isPlanner" to="/settings" active-class="font-bold">設定</RouterLink>
           <RouterLink v-if="isAdmin" to="/members" active-class="font-bold">メンバーと招待</RouterLink>
           <RouterLink v-if="isKeeper" to="/data" active-class="font-bold">データ</RouterLink>
+          <RouterLink v-if="hasNotify && isPlanner" to="/notify" active-class="font-bold">通知</RouterLink>
           <RouterLink v-if="hasAi" to="/ai" active-class="font-bold">AIとの接続</RouterLink>
         </nav>
       </template>
@@ -52,7 +52,7 @@ addEventListener('beforeunload', (e) => { if (session.pending > 0) e.preventDefa
       <div v-else-if="session.user" class="ml-auto flex items-center gap-2 text-sm">
         <button v-if="session.current && (session.memberships?.length ?? 0) > 1" class="btn" @click="leaveFacility">病院を切り替え</button>
         <span class="hidden sm:inline">{{ session.user.displayName || session.user.email }}</span>
-        <button class="btn" @click="signOut(useCloud().auth)">ログアウト</button>
+        <button class="btn" @click="logOut">ログアウト</button>
       </div>
     </header>
     <p v-if="unsent" class="bg-amber-100 px-4 py-2 text-sm print:hidden" role="alert">変更をまだ送信できていません。通信を確認し、送信が終わるまでこの画面を閉じないでください。</p>

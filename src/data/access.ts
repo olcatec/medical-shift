@@ -1,11 +1,12 @@
 import type { User } from 'firebase/auth'
 import {
-  collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, onSnapshot, query, runTransaction, setDoc, updateDoc, where, writeBatch,
+  collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import { fromFirestore } from './firestore.ts'
 import type { GrantDoc } from '../mcp/oauth.ts'
-import type { FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, OwnerInviteDoc, WithId } from './schema.ts'
+import type { Hook } from '../notify/hooks.ts'
+import type { FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, NoticeDoc, OwnerInviteDoc, WithId } from './schema.ts'
 import type { OnError, Unsubscribe } from './store.ts'
 
 const INVITE_DAYS = 14
@@ -39,6 +40,23 @@ export function openAccess(db: Firestore) {
     },
     /** サーバーで消えるまでは一覧に残す。通信が切れているのに「取り消せた」と見せないため、トランザクションで消す */
     deleteGrant: (id: string) => runTransaction(db, async (t) => { t.delete(doc(db, 'mcpGrants', id)) }),
+
+    // お知らせ
+    saveDevice: (id: string, uid: string) => setDoc(doc(db, 'devices', id), { uid, updatedAt: serverTimestamp() }),
+    deleteDevice: (id: string) => deleteDoc(doc(db, 'devices', id)),
+    /** サーバーに、お知らせを送らせる */
+    async sendNotice(fid: string, type: 'published' | 'opened' | 'test', month = '', version: number | null = null) {
+      const id = type === 'test' ? doc(sub(fid, 'notices')).id : [type, month, version].filter((x) => x !== null).join('_')
+      await setDoc(doc(sub(fid, 'notices'), id), { type, month, version, createdAt: serverTimestamp() })
+    },
+    watchNotices(fid: string, next: (n: WithId<NoticeDoc>[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(query(sub(fid, 'notices'), orderBy('createdAt', 'desc'), limit(10)), (s) =>
+        next(s.docs.map((d) => ({ ...fromFirestore<NoticeDoc>(d.data({ serverTimestamps: 'estimate' })), id: d.id }))), error)
+    },
+    watchHooks(fid: string, next: (h: Hook[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(doc(sub(fid, 'private'), 'notify'), (d) => next((d.data()?.hooks ?? []) as Hook[]), error)
+    },
+    saveHooks: (fid: string, hooks: Hook[]) => setDoc(doc(sub(fid, 'private'), 'notify'), { hooks }),
 
     // 最初の管理者
     watchOwnerInvites(email: string, next: (i: WithId<OwnerInviteDoc>[]) => void, error: OnError): Unsubscribe {

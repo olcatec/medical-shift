@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { addMonths, dayOfWeek, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { dutiesOf, type Duty } from '../../domain/duties.ts'
 import { netChanges } from '../../domain/versions.ts'
+import PushCard from '../components/PushCard.vue'
 import { isPlanner, session } from '../session.ts'
 import { useData } from '../useData.ts'
 
@@ -53,7 +54,7 @@ const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { m
       <p v-if="!duties.today" class="note">{{ thisShift ? '今月のシフトに、あなたの予定はありません。' : '今月のシフトは、まだ公開されていません。' }}</p>
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <template v-if="duties.today"><dt>今日 {{ dateLabel(duties.today) }}</dt><dd class="text-lg font-bold">{{ duties.today.text }}</dd></template>
-        <template v-if="duties.tomorrow"><dt>明日</dt><dd class="font-medium">{{ duties.tomorrow.text }}</dd></template>
+        <template v-if="duties.tomorrow"><dt>明日 {{ dateLabel(duties.tomorrow) }}</dt><dd class="font-medium">{{ duties.tomorrow.text }}</dd></template>
         <template v-for="u in upcoming" :key="u.name"><dt>{{ u.name }}</dt><dd class="font-medium">{{ dateLabel(u.duty) }}</dd></template>
       </dl>
     </section>
@@ -76,5 +77,6 @@ const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { m
         </li>
       </ul>
     </section>
+    <PushCard v-if="session.mode === 'cloud'" />
   </div>
 </template>

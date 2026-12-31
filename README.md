@@ -6,6 +6,7 @@
 
 - [自分のFirebaseに導入する](docs/self-hosting.md)
 - [PC版（Windows）](docs/desktop.md)
+- [通知（端末、Slack、Google Chat、Teams）](docs/notify.md)
 - [AIとの接続（MCP）](docs/ai.md)
 - [開発プラン](docs/plan.md)
 - [自動作成の検証結果](docs/spike-solver.md)
@@ -17,6 +18,7 @@
 - 習熟度、相性、希望、連勤、当直、オンコールを考慮した自動作成
 - 表からの手直し。変えたときに増える違反や不足と、入れ替えられる人の表示
 - スタッフへの公開と、版の管理（前の版との違い、前の版に戻す、変わった日の表示）
+- 公開、変更、締切のお知らせ（スマホなどへの通知、Slack・Google Chat・Teamsへの投稿）
 - CSV・印刷・PDF
 - ClaudeなどのAIからの閲覧、希望の提出、下書きの作成（許可した施設だけ）
 - 全データの書き出しと読み込み（バックアップ、Web版とPC版の引っ越し）
@@ -40,7 +42,7 @@ npm run typecheck
 npm test                   # 自動作成・検算・PC版の保存
 npm run test:emulator      # 権限ルール・Firestore版の保存・画面の通し操作（EdgeかChromeを使用）
 npm run test:electron      # Electron版
-npm run build:functions && npm ci --prefix functions && npm run test:function  # AIとの接続口（クラウド版）
+npm run build:functions && npm ci --prefix functions && npm run test:function  # Cloud Functions（通知とAIとの接続口）
 ```
 
 ### 構成

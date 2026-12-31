@@ -59,6 +59,16 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // お知らせを受け取る端末。IDは推測できない登録番号。送るのはサーバーだけなので、読む必要はない
+    match /devices/{id} {
+      allow create, update: if signedIn()
+        && id.matches('[cdef][A-Za-z0-9_-]{21}')
+        && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // 自分が所属する病院の一覧
     match /{path=**}/members/{uid} {
       allow list: if signedIn() && resource.data.uid == request.auth.uid;
@@ -181,6 +191,25 @@ service cloud.firestore {
         allow read: if isPlanner(fid);
         allow create: if isAdmin(fid) || (isPlanner(fid) && validVersion());
         allow update, delete: if isAdmin(fid);
+      }
+
+      // お知らせを送る合図。送信と結果の記録はサーバーが行う。IDを内容から決め、同じお知らせは1回しか送れないようにする
+      match /notices/{id} {
+        allow read: if isPlanner(fid);
+        allow create: if (isPlanner(fid) && (
+              id == 'opened_' + request.resource.data.month
+              && request.resource.data.type == 'opened' && request.resource.data.version == null
+              || id == 'published_' + request.resource.data.month + '_' + string(request.resource.data.version)
+              && request.resource.data.type == 'published' && request.resource.data.version is int)
+            || isAdmin(fid) && request.resource.data.type == 'test')
+          && request.resource.data.keys().hasOnly(['type', 'month', 'version', 'createdAt'])
+          && request.resource.data.month is string && request.resource.data.month.matches('([0-9]{4}-[0-9]{2})?')
+          && (request.resource.data.version == null || request.resource.data.version is int)
+          && request.resource.data.createdAt == request.time;
+      }
+      // チャットの投稿先など、管理者だけが扱う値
+      match /private/{id} {
+        allow read, write: if isAdmin(fid);
       }
 
       // 休暇と、当直・オンコール免除の希望。IDは「2027-01_スタッフID」

@@ -10,6 +10,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { createCloudHandler } from '../../src/mcp/cloud.ts'
 import { openAs } from '../../src/mcp/openAs.ts'
+import { sendNotice } from '../../src/notify/send.ts'
 import { registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
@@ -51,6 +52,9 @@ const failures: string[] = []
 const open = async (name: string) => {
   const page = await (await browser.newContext({ locale: 'ja-JP' })).newPage()
   page.setDefaultTimeout(15_000)
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) console.error(`${name}: ${m.text()}`) })
+  // 画面のないEdgeは、アプリの追加の案内を画面で受け取ると終了できなくなる
+  await page.addInitScript(() => addEventListener('beforeinstallprompt', (e) => e.stopImmediatePropagation(), true))
   page.on('pageerror', (e) => failures.push(`${name}: ${e.message}`))
   return page
 }
@@ -84,12 +88,37 @@ const handle = createCloudHandler({
   solve: async () => { throw new Error('not used') },
 })
 for (const page of [admin, staff]) {
-  await page.route('**/config.json', (r) => r.fulfill({ json: { mcp: true } }))
+  await page.route('**/config.json', (r) => r.fulfill({ json: { mcp: true, notify: { vapidKey: `B${'A'.repeat(86)}`, appId: '1:1:web:demo' } } }))
   await page.route('**/oauth/**', async (r) => {
     const q = r.request(), res = await handle(new Request(q.url(), { method: q.method(), headers: await q.allHeaders(), body: q.postData() }))
     await r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
   })
   await page.route(`${CALLBACK}**`, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: 'AIの画面' }))
+}
+
+/** 端末の登録。本物の配信サーバーの代わりに、決まった返事をする。通知の表示は実物の sw.js で確かめる */
+let phone = ''
+await staff.context().grantPermissions(['notifications'], { origin: URL_ })
+await staff.addInitScript(() => {
+  const subscription = { endpoint: 'https://push.example/1', options: {}, getKey: () => new Uint8Array(16).buffer, unsubscribe: async () => true, toJSON: () => ({}) }
+  PushManager.prototype.getSubscription = async () => null
+  PushManager.prototype.subscribe = async () => subscription as unknown as PushSubscription
+})
+await staff.route('https://firebaseinstallations.googleapis.com/**', (r) => {
+  phone = r.request().postDataJSON()?.fid ?? phone
+  return r.fulfill({ json: { fid: phone, refreshToken: 'r', authToken: { token: 't', expiresIn: '604800s' }, token: 't', expiresIn: '604800s' } })
+})
+await staff.route('https://fcmregistrations.googleapis.com/**', (r) => r.fulfill({ json: { name: `projects/${PROJECT}/registrations/${phone}` } }))
+const pushed: { fid: string; body: string; path: string }[] = []
+/** 画面が作った合図を、Cloud Functions の代わりに処理する */
+async function deliver(fid: string, type: string) {
+  for (let i = 0; i < 50; i++) {
+    const found = (await getFirestore(firebase).collection(`facilities/${fid}/notices`).where('type', '==', type).get()).docs.find((d) => !d.get('startedAt'))
+    if (found) return sendNotice({ db: getFirestore(firebase), origin: URL_, fetch: (async () => new Response('ok')) as typeof fetch,
+      push: async (m) => { pushed.push(...m.map((x) => ({ fid: x.fid, body: x.data!.body!, path: x.data!.path! }))); return m.map(() => ({ ok: true, gone: false })) } }, fid, found.id)
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  assert.fail(`お知らせの合図がない: ${type}`)
 }
 
 try {
@@ -155,10 +184,29 @@ try {
   await staff.getByText('現在、募集中の月はありません').waitFor()
   assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['公開シフト', '自分の希望'])
 
+  // 通知を受け取る
+  await staff.getByRole('button', { name: '通知を受け取る' }).click()
+  await staff.getByRole('button', { name: '通知を止める' }).waitFor()
+  const devices = getFirestore(firebase).collection('devices')
+  assert.ok((await devices.doc(phone).get()).get('uid'))
+
   // 募集を始めると、スタッフの画面に出る
   await admin.getByRole('link', { name: '休暇希望' }).click()
   await admin.getByRole('button', { name: '募集を始める' }).click()
   assert.match(await admin.getByLabel('案内文').innerText(), new RegExp(`/my-requests/${month}`))
+  await deliver(FID, 'opened')
+  assert.deepEqual(pushed.map((p) => [p.fid, p.path]), [[phone, `/my-requests/${month}`]])
+  // 受け取ったものを、通知として表示する
+  const cdp = await staff.context().newCDPSession(staff)
+  const worker = new Promise<string>((resolve) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => { if (e.registrations[0]) resolve(e.registrations[0].registrationId) }))
+  await cdp.send('ServiceWorker.enable')
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: URL_, registrationId: await worker, data: JSON.stringify({ data: { title: 'シフト作成', ...pushed[0] } }) })
+  const shown = await staff.evaluate(async () => {
+    const r = await navigator.serviceWorker.ready
+    for (let i = 0; i < 50; i++) { const [n] = await r.getNotifications(); if (n) return [n.title, n.body, n.data.path]; await new Promise((f) => setTimeout(f, 100)) }
+    return null
+  })
+  assert.deepEqual(shown, ['シフト作成', pushed[0]!.body, `/my-requests/${month}`])
   await staff.getByRole('main').getByRole('link', { name: /まで/ }).click()
 
   // 提出するまでは管理者に見えない
@@ -231,6 +279,8 @@ try {
   await publish.getByRole('button', { name: '公開する' }).click()
   await publish.waitFor({ state: 'detached' })
   assert.match(await admin.getByLabel('案内文').textContent() ?? '', /シフトを公開しました（第1版）/)
+  await deliver(FID, 'published')
+  assert.match(pushed.at(-1)!.body, /シフトが公開されました/)
   const own = staff.getByRole('region', { name: '自分のシフト' })
   await own.waitFor()
   await own.getByText('当直', { exact: true }).first().waitFor()
@@ -256,6 +306,23 @@ try {
   if (shots) await admin.screenshot({ path: `${shots}/publish.png` })
   await publish.getByRole('button', { name: '公開する' }).click()
   await admin.getByText('第2版を公開中です。').waitFor()
+  await deliver(FID, 'published')
+  assert.match(pushed.at(-1)!.body, /あなたの予定が\d日変わりました/)
+
+  // チャットへの投稿先
+  await admin.getByRole('link', { name: '通知', exact: true }).click()
+  await admin.getByLabel('投稿用のURL').fill('https://example.com/hook')
+  await admin.getByRole('button', { name: '追加' }).click()
+  await admin.getByText('投稿用のURLを入れてください').waitFor()
+  await admin.getByLabel('投稿用のURL').fill('https://hooks.slack.com/services/T/B/secret1234')
+  await admin.getByRole('button', { name: '追加' }).click()
+  await admin.getByText('Slack（…1234）').waitFor()
+  await admin.getByRole('button', { name: '試しに投稿する' }).click()
+  await deliver(FID, 'test')
+  await admin.getByText('Slack: 投稿しました').waitFor()
+  await admin.getByText('端末 1台').first().waitFor()
+  if (shots) await admin.screenshot({ path: `${shots}/notify.png`, fullPage: true })
+  await admin.getByRole('link', { name: 'シフト作成' }).click()
   for (let i = 0; i < 50 && await own.innerText() === before; i++) await staff.waitForTimeout(100)
   assert.notEqual(await own.innerText(), before)
   // スタッフには、変わった日と前後の予定が見える
@@ -265,6 +332,11 @@ try {
   await own.getByText('変', { exact: true }).first().waitFor()
   await staff.getByRole('link', { name: 'ホーム' }).click()
   await staff.getByText(/あなたの予定が\d日変わっています/).waitFor()
+  if (shots) {
+    await staff.setViewportSize({ width: 390, height: 900 })
+    await staff.screenshot({ path: `${shots}/home.png`, fullPage: true })
+    await staff.setViewportSize({ width: 1280, height: 720 })
+  }
   await staff.goto(`${URL_}/shifts/${month}`)
   // 前の版を見て、下書きに戻す。公開中のシフトは変わらない
   admin.on('dialog', (d) => void d.accept())
@@ -287,6 +359,13 @@ try {
     await staff.screenshot({ path: `${shots}/shifts.png` })
     await staff.setViewportSize({ width: 1280, height: 720 })
   }
+
+  // 通知の合図だけが失敗しても、公開に失敗したようには見せない（バックアップから戻し、版の番号が重なったとき）
+  await getFirestore(firebase).doc(`facilities/${FID}/notices/published_${month}_3`).set({ type: 'published', month, version: 3, createdAt: new Date(), startedAt: new Date() })
+  await admin.getByRole('button', { name: '変更を公開' }).click()
+  await publish.getByRole('button', { name: '公開する' }).click()
+  await admin.getByText('保存は終わりましたが、スタッフに通知できませんでした').waitFor()
+  await admin.getByText('第3版を公開中です。').waitFor()
 
   // 変更の画面を開いたまま「戻る」を押しても、別の月に持ち越さない
   await admin.getByRole('button', { name: '次の月' }).click()
@@ -341,6 +420,10 @@ try {
   // 除名すると見られなくなる
   await row.getByRole('button', { name: '外す' }).click()
   await staff.getByText('まだ病院に参加していません').waitFor()
+  // ログアウトすると、この端末の登録も消える
+  await staff.getByRole('button', { name: 'ログアウト' }).click()
+  await staff.getByRole('button', { name: 'Googleで続ける' }).waitFor()
+  assert.equal((await devices.doc(phone).get()).exists, false)
 
   // 2つの病院に所属する人が別の端末でログインすると、病院名から選べる
   const second = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, '第二病院', 'nobody@example.com')
