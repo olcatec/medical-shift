@@ -34,7 +34,6 @@ const save = () => run(async () => {
 </script>
 
 <template>
-  <h1 class="title">設定</h1>
   <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
   <p v-if="saved === undefined" class="note">読み込み中…</p>
   <p v-else-if="!draft"><RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>から始めてください。</p>

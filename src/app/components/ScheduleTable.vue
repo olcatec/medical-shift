@@ -55,9 +55,9 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
       <thead>
         <tr>
           <th class="sticky left-0 top-0 z-30 bg-white"></th>
-          <th v-for="(d, i) in days" :key="d.date" class="sticky top-0 z-20 min-w-8 border border-slate-300 font-normal" :class="d.kind === 'weekday' ? 'bg-white' : 'bg-slate-200'" :title="holiday(d.date)">
+          <th v-for="(d, i) in days" :key="d.date" class="sticky top-0 z-20 min-w-7.5 border border-slate-300 font-normal" :class="d.kind === 'weekday' ? 'bg-white' : 'bg-slate-200'" :title="holiday(d.date)">
             {{ i + 1 }}<br />{{ WEEKDAYS[dayOfWeek(d.date)] }}</th>
-          <th v-for="t in ['休', '当直', 'オンコール']" :key="t" class="sticky top-0 z-20 whitespace-nowrap bg-white px-1 font-normal">{{ t }}</th>
+          <th v-for="t in ['休', '当直', 'オン\nコール']" :key="t" class="sticky top-0 z-20 whitespace-pre bg-white px-0.5 font-normal">{{ t }}</th>
         </tr>
       </thead>
       <tbody>
@@ -73,8 +73,8 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
               <span v-if="locks?.[s.id]?.includes(i)" class="absolute bottom-0 left-0 text-[9px] leading-none print:hidden">🔒</span>
             </component>
           </td>
-          <td class="px-1 text-center">{{ count(s.id, isOff) }}</td><td class="px-1 text-center">{{ count(s.id, (c) => c.night) }}</td>
-          <td class="px-1 text-center">{{ count(s.id, (c) => c.onCall !== null) }}</td>
+          <td class="px-0.5 text-center">{{ count(s.id, isOff) }}</td><td class="px-0.5 text-center">{{ count(s.id, (c) => c.night) }}</td>
+          <td class="px-0.5 text-center">{{ count(s.id, (c) => c.onCall !== null) }}</td>
         </tr>
       </tbody>
       <slot name="footer" />

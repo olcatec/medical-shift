@@ -34,7 +34,6 @@ const title = (n: NoticeDoc) => n.type === 'test' ? 'テスト' : `${monthLabel(
 </script>
 
 <template>
-  <h1 class="title">通知</h1>
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
   <p v-if="!hasNotify">通知は使えません。</p>
   <div v-else class="flex max-w-3xl flex-col gap-4">

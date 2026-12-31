@@ -60,7 +60,6 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
 </script>
 
 <template>
-  <h1 class="title">メンバーと招待</h1>
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
 
   <section v-if="requests.length && members && staff" class="card mb-4" aria-label="参加申請">

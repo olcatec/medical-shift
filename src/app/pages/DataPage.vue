@@ -60,7 +60,6 @@ const STATUS = { idle: 'まだ確認していません', checking: '確認して
 </script>
 
 <template>
-  <h1 class="title">データ</h1>
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
   <p v-if="notice" class="mb-4 rounded bg-teal-50 p-3 text-sm" role="status">{{ notice }}
     <template v-if="unlinked"><br />{{ unlinked }}名のメンバーは、対応するスタッフが見つかりません。<RouterLink to="/members" class="underline">メンバーと招待</RouterLink>で選び直してください。</template></p>

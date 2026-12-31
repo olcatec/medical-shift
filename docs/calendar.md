@@ -1,6 +1,6 @@
 # カレンダーへの登録
 
-自分の予定を、GoogleカレンダーやiPhoneのカレンダーに入れます。「公開シフト」の「カレンダーに入れる」から使います。勤務の時刻は扱っていないので、すべて終日の予定になります。休みだけの日は入れません。
+自分の予定を、GoogleカレンダーやiPhoneのカレンダーに入れます。「シフト表」の「カレンダーに入れる」から使います。勤務の時刻は扱っていないので、すべて終日の予定になります。休みだけの日は入れません。
 
 | 方法 | 変更の反映 | 使える環境 |
 |---|---|---|
@@ -37,6 +37,6 @@
    SA="$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
    gcloud projects add-iam-policy-binding $PROJECT --member="serviceAccount:$SA" --role=roles/datastore.user --condition=None
    ```
-5. 「公開シフト」の「カレンダーに入れる」で「登録用のURLを作る」を押し、表示されたURLをブラウザで開いて、ファイルが保存されることを確かめます。
+5. 「シフト表」の「カレンダーに入れる」で「登録用のURLを作る」を押し、表示されたURLをブラウザで開いて、ファイルが保存されることを確かめます。
 
 やめるときは、`calendar` を消して `npm run deploy` を実行し、`npx firebase functions:delete calendar --region asia-northeast1` で関数を消します。

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright'
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { openSettings } from './menu.ts'
 
 const dir = await mkdtemp(path.join(tmpdir(), 'medical-shift-'))
 const launch = async () => {
@@ -194,7 +195,7 @@ try {
   assert.equal(mcp.client.getNegotiatedProtocolVersion(), '2026-07-28')
   assert.ok((await mcp.client.listTools()).tools.some((t) => t.name === 'create_draft'))
   assert.match(await mcp.call('get_overview'), /^ERROR シフト作成アプリに接続できません/)
-  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await openSettings(page, 'AIとの接続')
   await page.getByLabel('このPCのAIからの接続を許可する').check()
   await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ai-pc.png`, fullPage: true })
@@ -208,7 +209,7 @@ try {
   // Claude Desktop 用のファイルを取り出し、これまでの仕様のクライアントからもつながる
   const bundle = path.join(dir, 'x.mcpb'), unpacked = path.join(dir, 'unpacked')
   await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, bundle)
-  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await openSettings(page, 'AIとの接続')
   await click('接続用のファイルを保存')
   await page.getByText('保存しました').waitFor()
   await mkdir(unpacked)
@@ -264,7 +265,7 @@ try {
   // 書き出し、読み込みで置き換え、自動バックアップから戻す
   const exported = path.join(dir, 'export.json')
   await app.evaluate(({ session }, savePath) => { session.defaultSession.on('will-download', (_, item) => item.setSavePath(savePath)) }, exported)
-  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(page, 'データ')
   await page.getByText('更新を自動で受け取りません').waitFor()
   await click('ファイルに保存')
   let text = ''
@@ -279,7 +280,7 @@ try {
   await page.getByText('読み込みました').waitFor()
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('移行した人の氏名').waitFor()
-  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(page, 'データ')
   await page.getByRole('listitem').filter({ hasText: '読み込む前' }).getByRole('button', { name: 'この時点に戻す' }).click()
   await page.getByRole('heading', { name: 'シフト作成' }).waitFor()
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()

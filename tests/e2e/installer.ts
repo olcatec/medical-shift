@@ -9,6 +9,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { keygen, manifest } from '../../scripts/release.ts'
+import { openSettings } from './menu.ts'
 
 if (process.env.CI !== 'true') throw new Error('PCの環境を変えるため、CIでだけ実行できます')
 const PORT = 4190, DEBUG = 9333
@@ -64,7 +65,7 @@ try {
   await page.getByLabel('更新前の人の氏名').waitFor()
 
   // 偽の更新は取り込まない
-  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(page, 'データ')
   await page.getByText('更新の署名を確認できませんでした').waitFor()
   assert.ok(!requests.some((r) => r.url === '/setup.exe'))
 
@@ -85,13 +86,13 @@ try {
   ;({ browser, page } = await start())
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('更新前の人の氏名').waitFor()
-  await page.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(page, 'データ')
   await page.getByText('今の版: 0.1.1').waitFor()
   await page.getByText('最新です').waitFor()
   await page.getByRole('listitem').filter({ hasText: '更新する前' }).waitFor()
 
   // インストールした本体が、AIからの接続口としても動く
-  await page.getByRole('link', { name: 'AIとの接続' }).click()
+  await openSettings(page, 'AIとの接続')
   await page.getByLabel('このPCのAIからの接続を許可する').check()
   await page.getByRole('heading', { name: 'Claude Desktop につなぐ' }).waitFor()
   const mcp = new Client({ name: 'e2e', version: '1' }, { versionNegotiation: { mode: 'auto' } })

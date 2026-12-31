@@ -227,7 +227,7 @@ const footer = computed(() => {
 
     <template v-if="plan">
       <h1 class="hidden text-lg font-bold print:block">{{ monthLabel(month) }} シフト</h1>
-      <section class="card mb-4 print:border-0 print:p-0" aria-label="シフト表">
+      <section class="card mb-4 p-2 print:border-0 print:p-0" aria-label="シフト表">
         <p class="note mb-2 print:hidden">{{ creating ? '作成が終わるまで変更できません。' : '欄を押すと変更できます。' }}右上の印は本人の希望、🔒は固定した予定です。</p>
         <ScheduleTable :editable="!creating" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows"
           :locks="draft!.locks" :requests="requestDays" :focus="focus" @cell="(staffId, day) => { editing = { staffId, day } }">
