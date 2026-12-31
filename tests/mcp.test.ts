@@ -96,7 +96,8 @@ describe('AIから使える操作', () => {
 
   it('同時に頼まれた変更は、どちらも残る', async () => {
     const { store, call } = await facility()
-    await call('create_draft', { month })
+    // 自動作成の結果によっては、直す日が当直明けになって断られるため、空の下書きから始める
+    await store.commit([{ type: 'set', collection: 'drafts', id: month, data: { rows: {}, locks: {}, updatedAt: new Date(1) } }])
     await Promise.all([['s4', 3], ['s5', 4]].map(([staffId, day]) => call('edit_draft', { month, changes: [{ staffId, day, sectionId: null }] })))
     expect((await store.get('drafts', month))!.locks).toMatchObject({ s4: [2], s5: [3] })
     await Promise.all([5, 6].map((day) => call('set_requests', { month, staffId: 's1', changes: [{ day, type: 'off' }] })))
