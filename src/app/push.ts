@@ -22,7 +22,7 @@ if (!desktop) {
   addEventListener('appinstalled', () => { push.install = null })
 }
 
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1)
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1)
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 async function connect(user: User) {

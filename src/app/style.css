@@ -12,6 +12,16 @@
   .badge { @apply inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-xs text-slate-800; }
   .badge-ok { @apply bg-teal-100 text-teal-900; }
   .badge-warn { @apply bg-amber-100 text-amber-900; }
+  .badge-error { @apply bg-red-100 text-red-800; }
+  .badge-change { @apply bg-orange-700 text-white; }
+  /* 押すと次の画面へ進む1行 */
+  .row-link { @apply relative flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3; }
+  a.row-link { @apply hover:border-teal-700; }
+  .row-link-next { @apply border-teal-700 bg-teal-50; }
+  /* 番号の付いた手順 */
+  .steps { @apply flex list-none flex-col gap-2 text-sm; counter-reset: step; }
+  .steps > li { @apply flex items-center gap-3 rounded-lg bg-slate-50 p-3; counter-increment: step; }
+  .steps > li::before { @apply grid size-6 shrink-0 place-items-center rounded-full bg-teal-100 font-bold text-teal-900; content: counter(step); }
   /* 指摘の種類。押すと内訳が開く */
   .chip { @apply relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm text-amber-950 hover:bg-amber-100 pointer-coarse:min-h-11; }
   .chip-error { @apply border-red-200 bg-red-50 text-red-800 hover:bg-red-100; }

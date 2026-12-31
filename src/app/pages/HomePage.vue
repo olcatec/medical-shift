@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { CalendarDays, ChevronRight, Moon, Phone, WandSparkles } from '@lucide/vue'
 import { computed, onUnmounted, ref } from 'vue'
-import { addMonths, dayOfWeek, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
+import { addMonths, dayOfWeek, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { dutiesOf, type Duty } from '../../domain/duties.ts'
 import { netChanges } from '../../domain/versions.ts'
 import MyRequestLink from '../components/MyRequestLink.vue'
@@ -29,9 +30,11 @@ const nextShift = watchDocument('schedules', next)
 const loaded = computed(() => thisShift.value !== undefined && nextShift.value !== undefined)
 const today = computed(() => `${month.value}-${String(now.value.getDate()).padStart(2, '0')}`)
 const duties = computed(() => (me && loaded.value ? dutiesOf({ [month.value]: thisShift.value!, [next.value]: nextShift.value! }, me, today.value) : null))
-const dateLabel = ({ day }: Duty) => `${Number(day.date.slice(5, 7))}月${Number(day.date.slice(8))}日（${WEEKDAYS[dayOfWeek(day.date)]}）`
-const upcoming = computed(() => [{ name: '次の当直', duty: duties.value?.night }, { name: '次のオンコール', duty: duties.value?.onCall }]
-  .flatMap(({ name, duty }) => (duty ? [{ name, duty }] : [])))
+const dateLabel = ({ day }: Duty) => `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}（${WEEKDAYS[dayOfWeek(day.date)]}）`
+/** いちばん大きく出す勤務。月の初めの公開前などは、明日だけ分かることがある */
+const main = computed(() => duties.value?.today ? { name: '今日', duty: duties.value.today } : duties.value?.tomorrow ? { name: '明日', duty: duties.value.tomorrow } : null)
+const upcoming = computed(() => [{ name: '次の当直', icon: Moon, duty: duties.value?.night }, { name: '次のオンコール', icon: Phone, duty: duties.value?.onCall }]
+  .flatMap(({ duty, ...x }) => (duty ? [{ ...x, duty }] : [])))
 const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { month: next.value, doc: nextShift.value }].map(({ month, doc }) => ({
   month, doc, changed: me && doc?.changes ? netChanges(doc.changes, me).filter((c) => `${month}-${String(c.day).padStart(2, '0')}` >= today.value).length : 0 })))
 </script>
@@ -40,40 +43,40 @@ const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { m
   <h1 class="title">{{ session.current?.facility.name || 'シフト作成' }}</h1>
   <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
   <p v-if="settings === undefined || !periods" class="note">読み込み中…</p>
-  <div v-else class="flex flex-col gap-4">
-    <section v-if="isPlanner && !ready" class="card">
-      <p class="mb-3">{{ settings ? '初期設定の途中です。続きから再開できます。' : 'まず、いくつかの質問に答えて初期設定をしましょう。' }}</p>
-      <RouterLink to="/setup" class="btn-primary">{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
-      <RouterLink v-if="!settings" to="/demo" class="btn ml-2">先にデモを試す</RouterLink>
+  <div v-else class="flex max-w-3xl flex-col gap-3">
+    <section v-if="isPlanner && !ready" class="card flex flex-wrap items-center gap-3">
+      <RouterLink to="/setup" class="btn-primary px-5 py-2.5"><WandSparkles class="size-4.5" />{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
+      <RouterLink v-if="!settings" to="/demo" class="btn">先にデモを試す</RouterLink>
+      <span class="note">{{ settings ? '初期設定の途中です' : '質問に答えるだけで終わります' }}</span>
     </section>
     <PlannerCard v-else-if="isPlanner" :month="month" :now="now" :current="thisShift" :next="nextShift" />
-    <section v-if="me && duties" class="card" aria-label="自分の勤務">
-      <h2 class="mb-2 font-bold">自分の勤務</h2>
-      <p v-if="!duties.today" class="note">{{ thisShift ? '今月のシフトに、あなたの予定はありません。' : '今月のシフトは、まだ公開されていません。' }}</p>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <template v-if="duties.today"><dt>今日 {{ dateLabel(duties.today) }}</dt><dd class="text-lg font-bold">{{ duties.today.text }}</dd></template>
-        <template v-if="duties.tomorrow"><dt>明日 {{ dateLabel(duties.tomorrow) }}</dt><dd class="font-medium">{{ duties.tomorrow.text }}</dd></template>
-        <template v-for="u in upcoming" :key="u.name"><dt>{{ u.name }}</dt><dd class="font-medium">{{ dateLabel(u.duty) }}</dd></template>
-      </dl>
+
+    <section v-if="me && duties" class="flex flex-col gap-3" aria-label="自分の勤務">
+      <div v-if="main" class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 rounded-xl bg-teal-700 p-4 text-white">
+        <p>{{ main.name }} {{ dateLabel(main.duty) }}<br /><b class="text-3xl leading-tight">{{ main.duty.text }}</b></p>
+        <p v-if="duties.today && duties.tomorrow" class="text-sm">明日 {{ dateLabel(duties.tomorrow) }}<br /><b class="text-lg">{{ duties.tomorrow.text }}</b></p>
+      </div>
+      <div v-if="upcoming.length" class="grid grid-cols-2 gap-3">
+        <div v-for="u in upcoming" :key="u.name" class="card px-4 py-3">
+          <p class="flex items-center gap-1.5 text-sm text-slate-600"><component :is="u.icon" class="size-4" />{{ u.name }}</p>
+          <p class="text-lg font-bold">{{ dateLabel(u.duty) }}</p>
+        </div>
+      </div>
     </section>
-    <section v-if="session.current?.staffId" class="card">
-      <h2 class="mb-2 font-bold">自分の休暇希望</h2>
-      <p v-if="open.length === 0" class="note">現在、募集中の月はありません。</p>
-      <div class="flex flex-col gap-2"><MyRequestLink v-for="p in open" :key="p.id" :period="p" :staff-id="session.current.staffId" /></div>
-    </section>
-    <section class="card">
-      <h2 class="mb-2 font-bold">公開されたシフト</h2>
-      <p v-if="!loaded" class="note">読み込み中…</p>
-      <ul v-else class="flex flex-col gap-2">
-        <li v-for="s in shifts" :key="s.month" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <RouterLink v-if="s.doc" :to="`/shifts/${s.month}`" class="btn">{{ monthLabel(s.month) }}</RouterLink>
-          <span v-else>{{ monthLabel(s.month) }}</span>
-          <span v-if="s.doc" class="text-sm">{{ s.doc.updatedAt.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) }}に{{ s.doc.changes?.length ? '更新' : '公開' }}されました</span>
-          <span v-else class="note">まだ公開されていません</span>
-          <span v-if="s.changed" class="rounded bg-orange-600 px-1.5 text-sm text-white">あなたの予定が{{ s.changed }}日変わっています</span>
-        </li>
-      </ul>
-    </section>
+
+    <template v-if="me"><MyRequestLink v-for="p in open" :key="p.id" :period="p" :staff-id="me" /></template>
+
+    <p v-if="!loaded" class="note">読み込み中…</p>
+    <template v-for="s in shifts.filter((x) => x.doc || !isPlanner)" v-else :key="s.month">
+      <RouterLink v-if="s.doc" :to="`/shifts/${s.month}`" class="row-link">
+        <CalendarDays class="size-5 shrink-0 text-teal-800" />
+        <span class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1"><b>{{ Number(s.month.slice(5)) }}月のシフト</b>
+          <span v-if="s.changed" class="badge badge-change">自分の予定が{{ s.changed }}日変更</span>
+          <span class="text-sm text-slate-600">{{ s.doc.updatedAt.toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' }) }} {{ s.doc.changes?.length ? '更新' : '公開' }}</span></span>
+        <ChevronRight class="size-5 shrink-0 text-slate-400" />
+      </RouterLink>
+      <p v-else class="row-link text-slate-600"><CalendarDays class="size-5 shrink-0" />{{ Number(s.month.slice(5)) }}月のシフト<span class="badge">未公開</span></p>
+    </template>
     <PushCard v-if="session.mode === 'cloud'" />
   </div>
 </template>

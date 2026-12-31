@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CalendarCheck2, ChevronRight, SquarePen } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ScheduleDoc } from '../../data/schema.ts'
 import { addMonths, monthLabel } from '../../domain/calendar.ts'
@@ -22,27 +23,32 @@ const waiting = computed(() => {
 })
 const deadline = computed(() => period.value?.deadline ?? null)
 const isOpen = computed(() => !!deadline.value && deadline.value > props.now)
+const requestState = computed(() => local ? null : !deadline.value ? { label: '未募集', style: '' } : isOpen.value ? { label: '募集中', style: 'badge-ok' } : { label: '締切済み', style: '' })
 const rest = computed(() => !waiting.value.length ? '全員分がそろいました'
   : `${local ? '未入力' : '未提出'} ${waiting.value.length}名${waiting.value.length <= 5 ? `（${waiting.value.map((s) => s.name).join('、')}）` : ''}`)
-const requestState = computed(() => local ? rest.value : !deadline.value ? 'まだ募集していません'
-  : `${isOpen.value ? '募集中' : '締め切りました'}（締切 ${deadline.value.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })}）。${rest.value}`)
-const shiftState = computed(() => props.next ? `${props.next.version ? `第${props.next.version}版を` : ''}公開中` : draft.value ? '下書きがあります。まだ公開していません' : 'まだ作っていません')
+const shiftState = computed(() => props.next ? { label: `${props.next.version ? `第${props.next.version}版 ` : ''}公開中`, style: 'badge-ok' } : draft.value ? { label: '下書き', style: 'badge-warn' } : { label: '未作成', style: '' })
 /** 次にすること */
 const collecting = computed(() => !props.next && !draft.value && (local ? waiting.value.length > 0 : !deadline.value || isOpen.value))
 </script>
 
 <template>
-  <section class="card" :aria-label="`${monthLabel(target)}のシフトの進み具合`">
-    <h2 class="mb-2 font-bold">{{ monthLabel(target) }}のシフト</h2>
+  <section class="flex flex-col gap-3" :aria-label="`${monthLabel(target)}のシフトの進み具合`">
     <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
     <p v-else-if="!loaded" class="note">読み込み中…</p>
     <template v-else>
-      <dl class="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"><dt>休暇希望</dt><dd>{{ requestState }}</dd><dt>シフト表</dt><dd>{{ shiftState }}</dd></dl>
-      <div class="flex flex-wrap gap-2">
-        <RouterLink to="/requests" :class="collecting ? 'btn-primary' : 'btn'">休暇希望を開く</RouterLink>
-        <RouterLink :to="`/schedule/${target}`" :class="collecting ? 'btn' : 'btn-primary'">{{ next || draft ? 'シフトを直す' : 'シフトを作る' }}</RouterLink>
-        <RouterLink v-if="current" :to="`/schedule/${month}`" class="btn">今月（{{ monthLabel(month) }}）を直す</RouterLink>
-      </div>
+      <RouterLink to="/requests" class="row-link" :class="{ 'row-link-next': collecting }">
+        <CalendarCheck2 class="size-5 shrink-0 text-teal-800" />
+        <span class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1"><b>{{ Number(target.slice(5)) }}月の休暇希望</b>
+          <span v-if="requestState" class="badge" :class="requestState.style">{{ requestState.label }}</span>
+          <span v-if="local || deadline" class="text-sm text-slate-600"><template v-if="deadline && isOpen">{{ deadline.toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short' }) }}まで・</template>{{ rest }}</span></span>
+        <ChevronRight class="size-5 shrink-0 text-slate-400" />
+      </RouterLink>
+      <RouterLink :to="`/schedule/${target}`" class="row-link" :class="{ 'row-link-next': !collecting && !next }">
+        <SquarePen class="size-5 shrink-0 text-teal-800" />
+        <span class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1"><b>{{ Number(target.slice(5)) }}月のシフトを{{ next || draft ? '直す' : '作る' }}</b><span class="badge" :class="shiftState.style">{{ shiftState.label }}</span></span>
+        <ChevronRight class="size-5 shrink-0 text-slate-400" />
+      </RouterLink>
+      <RouterLink v-if="current" :to="`/schedule/${month}`" class="row-link"><SquarePen class="size-5 shrink-0 text-teal-800" /><b class="flex-1">{{ Number(month.slice(5)) }}月のシフトを直す</b><ChevronRight class="size-5 shrink-0 text-slate-400" /></RouterLink>
     </template>
   </section>
 </template>

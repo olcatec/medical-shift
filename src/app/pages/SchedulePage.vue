@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, Download, Ellipsis, FileText, History, LockOpen, MessageSquareText, Printer, RefreshCw, Send, TriangleAlert, Undo2, WandSparkles } from '@lucide/vue'
+import { Check, Ellipsis, History, LockOpen, MessageSquareText, RefreshCw, Send, TriangleAlert, Undo2, WandSparkles } from '@lucide/vue'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DraftDoc, VersionDoc } from '../../data/schema.ts'
@@ -15,7 +15,9 @@ import { useAutoSchedule } from '../autoSchedule.ts'
 import AppDialog from '../components/AppDialog.vue'
 import CellDialog from '../components/CellDialog.vue'
 import CopyText from '../components/CopyText.vue'
+import ExportItems from '../components/ExportItems.vue'
 import HelpTip from '../components/HelpTip.vue'
+import MonthNav from '../components/MonthNav.vue'
 import PopMenu from '../components/PopMenu.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
@@ -140,7 +142,7 @@ const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予�
 
 // 「⋯」から開く枠
 const panel = ref<'versions' | 'message' | null>(null)
-const { busy: exporting, error: exportError, csv, print, pdf } = useExport(() => ({
+const exporter = useExport(() => ({
   month: month.value, days: problem.value!.days, staff: problem.value!.staff, sections: problem.value!.sections, rows: rows.value }))
 
 // 公開
@@ -208,9 +210,7 @@ const footer = computed(() => {
 
 <template>
   <div class="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-    <button class="btn px-2" aria-label="前の月" @click="go(-1)"><ChevronLeft class="size-4.5" /></button>
-    <h1 class="text-xl font-bold"><span class="sr-only">シフト作成 </span>{{ monthLabel(month) }}</h1>
-    <button class="btn px-2" aria-label="次の月" @click="go(1)"><ChevronRight class="size-4.5" /></button>
+    <MonthNav title="シフト作成" :month="month" @go="go" />
     <template v-if="!loading && problem">
       <span v-if="published" class="badge badge-ok">{{ published.version ? `第${published.version}版 ` : '' }}公開中</span>
       <span v-else-if="draft" class="badge">未公開</span>
@@ -229,17 +229,13 @@ const footer = computed(() => {
           <button v-if="message && !changed" type="button" class="menu-item" @click="panel = 'message'"><MessageSquareText class="size-4.5" />スタッフへの案内文</button>
           <button v-if="versions!.length" type="button" class="menu-item" @click="panel = 'versions'"><History class="size-4.5" />公開した版（{{ versions!.length }}）</button>
           <button v-if="lockCount" type="button" class="menu-item" :disabled="busy" @click="unlockAll"><LockOpen class="size-4.5" />固定をすべて外す（{{ lockCount }}件）</button>
-          <template v-if="plan">
-            <button type="button" class="menu-item" @click="csv"><Download class="size-4.5" />CSV</button>
-            <button type="button" class="menu-item" @click="print"><Printer class="size-4.5" />印刷</button>
-            <button v-if="pdf" type="button" class="menu-item" :disabled="exporting" @click="pdf"><FileText class="size-4.5" />PDF</button>
-          </template>
+          <ExportItems v-if="plan" :exporter="exporter" />
           <button v-if="published" type="button" class="menu-item text-red-700" :disabled="busy" @click="unpublish"><Undo2 class="size-4.5" />公開を取り消す</button>
         </PopMenu>
       </div>
     </template>
   </div>
-  <p v-if="loadError || error || exportError" class="error mb-2" role="alert">{{ loadError || error || exportError }}</p>
+  <p v-if="loadError || error || exporter.error.value" class="error mb-2" role="alert">{{ loadError || error || exporter.error.value }}</p>
   <p v-if="loading" class="note">読み込み中…</p>
   <p v-else-if="!problem">先に<RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>をしてください。</p>
   <template v-else>

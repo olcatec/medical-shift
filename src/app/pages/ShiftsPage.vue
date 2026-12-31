@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { CalendarOff, CalendarPlus, Ellipsis } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { addMonths, dayOfWeek, daysOfMonth, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
+import { addMonths, dayOfWeek, daysOfMonth, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { isMet, isOff } from '../../domain/check.ts'
 import { cellText } from '../../domain/label.ts'
 import { eventsOf, googleUrl } from '../../domain/ics.ts'
@@ -9,10 +10,14 @@ import { REQUEST_LABEL, REQUEST_MARK } from '../../domain/requests.ts'
 import type { Cell } from '../../domain/types.ts'
 import { netChanges } from '../../domain/versions.ts'
 import CalendarExport from '../components/CalendarExport.vue'
-import ExportButtons from '../components/ExportButtons.vue'
+import ExportItems from '../components/ExportItems.vue'
+import HelpTip from '../components/HelpTip.vue'
+import MonthNav from '../components/MonthNav.vue'
+import PopMenu from '../components/PopMenu.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
 import { session } from '../session.ts'
 import { useData } from '../useData.ts'
+import { useExport } from '../useExport.ts'
 
 const props = defineProps<{ month?: string }>()
 const router = useRouter()
@@ -40,7 +45,9 @@ const met = computed(() => { const all = days.value.flatMap((_, i) => wish(i) ??
 // 選んだ日に、だれがどこにいるか
 const today = computed(() => month.value === thisMonth() ? new Date().getDate() - 1 : null)
 const picked = ref<number | null>(null)
-watch(month, () => { picked.value = today.value }, { immediate: true })
+const exporting = ref(false)
+const exporter = useExport(() => ({ month: month.value, days: days.value, staff: schedule.value!.staff, sections: schedule.value!.sections, rows: schedule.value!.rows }))
+watch(month, () => { picked.value = today.value; exporting.value = false }, { immediate: true })
 const detail = computed(() => {
   const s = schedule.value, i = picked.value
   if (!s || i === null) return null
@@ -55,31 +62,35 @@ const time = (d: Date) => d.toLocaleString('ja-JP', { dateStyle: 'short', timeSt
 </script>
 
 <template>
-  <div class="mb-4 flex flex-wrap items-center gap-3">
-    <h1 class="text-xl font-bold">{{ monthLabel(month) }}のシフト</h1>
-    <button class="btn print:hidden" aria-label="前の月" @click="go(-1)">‹</button>
-    <button class="btn print:hidden" aria-label="次の月" @click="go(1)">›</button>
-    <span v-if="schedule" class="note">{{ schedule.version ? `第${schedule.version}版　` : '' }}{{ time(schedule.updatedAt) }} 公開</span>
+  <div class="mb-3 flex flex-wrap items-center gap-2">
+    <MonthNav title="シフト表" :month="month" @go="go" />
+    <span v-if="schedule" class="badge badge-ok">{{ schedule.version ? `第${schedule.version}版 ` : '' }}{{ time(schedule.updatedAt) }}</span>
+    <div v-if="schedule" class="ml-auto flex items-center gap-2 print:hidden">
+      <button type="button" class="btn" @click="exporting = true"><CalendarPlus class="size-4" />カレンダーに入れる</button>
+      <PopMenu label="ほかの操作" button-class="btn px-2" panel-class="right-0 top-full mt-1 w-40 p-2"><template #button><Ellipsis class="size-4.5" /></template><ExportItems :exporter="exporter" /></PopMenu>
+    </div>
   </div>
-  <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
-  <p v-else-if="schedule === undefined" class="note">読み込み中…</p>
-  <p v-else-if="schedule === null">まだ公開されていません。</p>
+  <p v-if="loadError || exporter.error.value" class="error mb-2" role="alert">{{ loadError || exporter.error.value }}</p>
+  <p v-if="schedule === undefined" class="note">{{ loadError ? '' : '読み込み中…' }}</p>
+  <div v-else-if="schedule === null" class="card flex flex-col items-center gap-2 py-10 text-slate-600"><CalendarOff class="size-8" />まだ公開されていません</div>
   <template v-else>
     <section v-if="logs.length" class="card mb-4 max-w-2xl border-orange-300 text-sm print:hidden" aria-label="公開後の変更">
       <h2 class="mb-1 text-base font-bold">公開後の変更</h2>
-      <p class="note mb-2">変わった日には「変」の印が付いています。</p>
       <ul class="flex flex-col gap-2">
         <li v-for="l in logs" :key="l.version"><span class="font-medium">第{{ l.version }}版</span>　{{ time(l.at) }}<template v-if="l.note">　{{ l.note }}</template>
           <ul v-if="me && l.staff[me]" class="mt-1 pl-4">
             <li v-for="c in l.staff[me]" :key="c.day" class="font-medium">{{ c.day }}日: {{ c.before }} → {{ c.after }}</li>
           </ul>
-          <p v-else-if="mine" class="pl-4 text-slate-600">あなたの予定に変更はありません。</p>
+          <p v-else-if="mine" class="pl-4 text-slate-600">自分の予定は変更なし</p>
         </li>
       </ul>
     </section>
     <section v-if="mine" class="card mb-4 max-w-2xl print:hidden" aria-label="自分のシフト">
-      <h2 class="mb-1 font-bold">自分のシフト</h2>
-      <p class="note mb-2">日付を押すと、その日のメンバーが出ます。<template v-if="met.all">右下の印は自分の希望です。{{ met.all }}日のうち{{ met.met }}日が希望どおりです<template v-if="met.met < met.all">（赤は、希望どおりにならなかった日）</template>。</template></p>
+      <div class="mb-2 flex flex-wrap items-center gap-x-2">
+        <h2 class="font-bold">自分のシフト</h2>
+        <span v-if="met.all" class="badge" :class="met.met < met.all ? 'badge-warn' : 'badge-ok'">希望どおり {{ met.met }}/{{ met.all }}日</span>
+        <span class="note ml-auto flex items-center">日付を押すとメンバーを表示<HelpTip about="印" end>右下の印は自分の希望で、赤は希望どおりにならなかった日です。「変」は、公開の後に予定が変わった日です。</HelpTip></span>
+      </div>
       <div class="grid grid-cols-7 gap-1 text-center">
         <span v-for="w in ['月', '火', '水', '木', '金', '土', '日']" :key="w" class="text-sm text-slate-600">{{ w }}</span>
         <span v-for="n in blanks" :key="`b${n}`"></span>
@@ -95,14 +106,12 @@ const time = (d: Date) => d.toLocaleString('ja-JP', { dateStyle: 'short', timeSt
         <h3 class="mb-1 font-bold">{{ Number(month.slice(5)) }}月{{ picked + 1 }}日（{{ WEEKDAYS[dayOfWeek(days[picked]!.date)] }}）</h3>
         <dl v-if="detail.groups.length" class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"><template v-for="g in detail.groups" :key="g.name"><dt class="font-medium">{{ g.name }}</dt><dd>{{ g.who }}</dd></template></dl>
         <p v-else class="note">この日の勤務者はいません。</p>
-        <a v-if="detail.event" :href="googleUrl(detail.event)" target="_blank" rel="noreferrer" class="btn mt-2 inline-block">この日の予定をGoogleカレンダーに追加</a>
+        <a v-if="detail.event" :href="googleUrl(detail.event)" target="_blank" rel="noreferrer" class="btn mt-2"><CalendarPlus class="size-4" />この日をGoogleカレンダーに追加</a>
       </div>
-      <CalendarExport :month="month" :schedule="schedule" :me="me" />
     </section>
-    <section class="card print:border-0 print:p-0" aria-label="全体のシフト">
-      <div class="mb-3 flex gap-2 print:hidden"><ExportButtons :month="month" :days="days" :staff="schedule.staff" :sections="schedule.sections" :rows="schedule.rows" /></div>
-      <CalendarExport v-if="!mine" class="mb-3" :month="month" :schedule="schedule" :me="null" />
+    <section class="card p-2 print:border-0 print:p-0" aria-label="全体のシフト">
       <ScheduleTable :days="days" :staff="schedule.staff" :sections="schedule.sections" :rows="schedule.rows" :mine="me" :changed="changed" />
     </section>
+    <CalendarExport v-if="exporting" :month="month" :schedule="schedule" :me="mine ? me : null" @close="exporting = false" />
   </template>
 </template>
