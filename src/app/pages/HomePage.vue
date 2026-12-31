@@ -3,6 +3,8 @@ import { computed, onUnmounted, ref } from 'vue'
 import { addMonths, dayOfWeek, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { dutiesOf, type Duty } from '../../domain/duties.ts'
 import { netChanges } from '../../domain/versions.ts'
+import MyRequestLink from '../components/MyRequestLink.vue'
+import PlannerCard from '../components/PlannerCard.vue'
 import PushCard from '../components/PushCard.vue'
 import { isPlanner, session } from '../session.ts'
 import { useData } from '../useData.ts'
@@ -44,11 +46,7 @@ const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { m
       <RouterLink to="/setup" class="btn-primary">{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
       <RouterLink v-if="!settings" to="/demo" class="btn ml-2">先にデモを試す</RouterLink>
     </section>
-    <section v-else-if="isPlanner" class="card">
-      <p class="mb-3">{{ monthLabel(next) }}の休暇希望を{{ session.mode === 'local' ? '入力' : '集め' }}ましょう。そろったら、シフトを自動作成できます。</p>
-      <RouterLink to="/requests" class="btn-primary mr-2">休暇希望を開く</RouterLink>
-      <RouterLink :to="`/schedule/${next}`" class="btn">シフトを作る</RouterLink>
-    </section>
+    <PlannerCard v-else-if="isPlanner" :month="month" :now="now" :current="thisShift" :next="nextShift" />
     <section v-if="me && duties" class="card" aria-label="自分の勤務">
       <h2 class="mb-2 font-bold">自分の勤務</h2>
       <p v-if="!duties.today" class="note">{{ thisShift ? '今月のシフトに、あなたの予定はありません。' : '今月のシフトは、まだ公開されていません。' }}</p>
@@ -61,8 +59,7 @@ const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { m
     <section v-if="session.current?.staffId" class="card">
       <h2 class="mb-2 font-bold">自分の休暇希望</h2>
       <p v-if="open.length === 0" class="note">現在、募集中の月はありません。</p>
-      <RouterLink v-for="p in open" :key="p.id" :to="`/my-requests/${p.id}`" class="btn mr-2">
-        {{ monthLabel(p.id) }}（{{ p.deadline!.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' }) }}まで）</RouterLink>
+      <div class="flex flex-col gap-2"><MyRequestLink v-for="p in open" :key="p.id" :period="p" :staff-id="session.current.staffId" /></div>
     </section>
     <section class="card">
       <h2 class="mb-2 font-bold">公開されたシフト</h2>
