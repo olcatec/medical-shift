@@ -112,6 +112,25 @@ describe('スタッフの権限', () => {
     await assertFails(read('staff1A', 'mcpCodes/x'))
     await assertSucceeds(read('staff1A', 'mcpGrants/mine'))
   })
+  it('カレンダー登録用のURLは、所属する病院の分だけ作れて、本人だけが見て消せる', async () => {
+    const TOKEN = 'a1'.repeat(10)
+    const make = (uid: string, over: object = {}, id = TOKEN) => setDoc(doc(as(uid), `calendars/${id}`), { uid, facilityId: 'A', createdAt: serverTimestamp(), ...over })
+    await assertFails(make('staff1B'))
+    await assertFails(make('stranger'))
+    await assertFails(make('staff1A', { uid: 'staff2A' }))
+    await assertFails(make('staff1A', { createdAt: new Date(0) }))
+    await assertFails(make('staff1A', { staffId: 's2' }))
+    await assertFails(make('staff1A', {}, 'short'))
+    await assertSucceeds(make('staff1A'))
+    await assertFails(make('staff1A')) // 書き換えはできない
+    for (const uid of ['staff2A', 'adminA', 'op']) {
+      await assertFails(read(uid, `calendars/${TOKEN}`))
+      await assertFails(deleteDoc(doc(as(uid), `calendars/${TOKEN}`)))
+      await assertFails(list(uid, 'calendars'))
+    }
+    await assertSucceeds(getDocs(query(collection(as('staff1A'), 'calendars'), where('uid', '==', 'staff1A'))))
+    await assertSucceeds(deleteDoc(doc(as('staff1A'), `calendars/${TOKEN}`)))
+  })
   it('お知らせを受け取る端末は、自分のものだけを登録し、消せる', async () => {
     const PHONE = 'c'.repeat(22)
     const device = (uid: string, owner = uid, id = PHONE) => setDoc(doc(as(uid), `devices/${id}`), { uid: owner, updatedAt: serverTimestamp() })

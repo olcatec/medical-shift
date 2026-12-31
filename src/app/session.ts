@@ -41,6 +41,8 @@ export const hasAi = computed(() => session.demo ? false : session.mode === 'loc
   : !!session.current && !!cloud?.config.mcp && (isAdmin.value || !!session.current.facility.mcp))
 /** お知らせを使えるか。Web版で、設定がある環境だけ */
 export const hasNotify = computed(() => session.mode === 'cloud' && !!session.current && !!cloud?.config.notify)
+/** カレンダー登録用のURLを使えるか。表に載っている人の、Web版だけ */
+export const hasCalendar = computed(() => session.mode === 'cloud' && !!session.current?.staffId && !!cloud?.config.calendar)
 export const isAdmin = computed(() => session.mode === 'cloud' && session.current?.role === 'admin')
 
 let cloud: { config: AppConfig; auth: Auth; access: Access; open: (fid: string) => FacilityStore } | null = null

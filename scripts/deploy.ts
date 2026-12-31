@@ -1,5 +1,5 @@
 // アプリを反映する。使い方: npm run deploy（引数はそのまま firebase deploy に渡す）
-// config.local.json に "mcp" や "notify" があれば、必要な Cloud Functions も反映する（docs/ai.md、docs/notify.md）
+// config.local.json に "mcp"、"notify"、"calendar" があれば、必要な Cloud Functions も反映する（docs/ai.md、docs/notify.md、docs/calendar.md）
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -10,17 +10,20 @@ export function functionsOf(local: any): string[] {
   const { notify } = local
   if (notify && !/^[A-Za-z0-9_-]{87}$/.test(notify.vapidKey ?? '')) throw new Error('config.local.json の notify.vapidKey が正しくありません（docs/notify.md）')
   if (notify && !/^1:\d+:web:[0-9a-z]+$/.test(notify.appId ?? '')) throw new Error('config.local.json の notify.appId が正しくありません（docs/notify.md）')
-  return [...(local.mcp === true ? ['mcp'] : []), ...(notify ? ['notify', 'notifyDeadline'] : [])]
+  return [...(local.mcp === true ? ['mcp'] : []), ...(notify ? ['notify', 'notifyDeadline'] : []), ...(local.calendar === true ? ['calendar'] : [])]
 }
 
-/** 使う関数を反映の対象に加え、AIの接続口のURLを、画面と同じ公開先に割り当てる */
+/** 使う関数を反映の対象に加え、AIの接続口とカレンダーのURLを、画面と同じ公開先に割り当てる */
 export function withFunctions(config: any, names: string[]) {
-  const to = { functionId: 'mcp', region: 'asia-northeast1' }
-  const mcp = names.includes('mcp') ? ['/mcp', '/oauth/**', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/**', '/.well-known/oauth-authorization-server'] : []
+  const SOURCES: Record<string, string[]> = {
+    mcp: ['/mcp', '/oauth/**', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/**', '/.well-known/oauth-authorization-server'],
+    calendar: ['/calendar/**'],
+  }
+  const rewrites = names.flatMap((functionId) => (SOURCES[functionId] ?? []).map((source) => ({ source, function: { functionId, region: 'asia-northeast1' } })))
   return {
     ...config,
     functions: [{ source: 'functions', codebase: CODEBASE, ignore: ['node_modules', '.git', '*.log'] }],
-    hosting: { ...config.hosting, rewrites: [...mcp.map((source) => ({ source, function: to })), ...config.hosting.rewrites] },
+    hosting: { ...config.hosting, rewrites: [...rewrites, ...config.hosting.rewrites] },
   }
 }
 export const onlyOf = (names: string[]) => [...names.map((n) => `functions:${CODEBASE}:${n}`), 'firestore', 'hosting'].join()

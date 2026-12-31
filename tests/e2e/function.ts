@@ -20,9 +20,10 @@ try {
     if (!list) await new Promise((r) => setTimeout(r, 200))
   }
   const { endpoints } = JSON.parse(list)
-  assert.deepEqual(Object.keys(endpoints).sort(), ['mcp', 'notify', 'notifyDeadline'])
+  assert.deepEqual(Object.keys(endpoints).sort(), ['calendar', 'mcp', 'notify', 'notifyDeadline'])
   assert.deepEqual([endpoints.notify.region, endpoints.notifyDeadline.scheduleTrigger.timeZone], [['asia-northeast1'], 'Asia/Tokyo'])
   assert.match(JSON.stringify(endpoints.notify.eventTrigger), /facilities\/\{fid\}\/notices\/\{id\}/)
+  assert.deepEqual([endpoints.calendar.region, endpoints.calendar.httpsTrigger], [['asia-northeast1'], { invoker: ['public'] }])
   assert.deepEqual([endpoints.mcp.region, endpoints.mcp.concurrency, endpoints.mcp.httpsTrigger], [['asia-northeast1'], 1, { invoker: ['public'] }])
 } finally {
   child.kill()
@@ -37,14 +38,14 @@ globalThis.fetch = (async (url, init) => {
   if (String(url) === CLIENT) return Response.json({ client_id: CLIENT, redirect_uris: [CALLBACK] })
   return realFetch(url, init)
 }) as typeof fetch
-const { mcp } = await import(pathToFileURL(path.join(dir, 'index.js')).href)
+const { calendar, mcp } = await import(pathToFileURL(path.join(dir, 'index.js')).href)
 const server = createServer(async (req: IncomingMessage & { rawBody?: Buffer; originalUrl?: string }, res: ServerResponse & { status?: (n: number) => void }) => {
   const parts: Buffer[] = []
   for await (const part of req) parts.push(part as Buffer)
   req.rawBody = Buffer.concat(parts)
   req.originalUrl = req.url
   res.status = (n) => { res.statusCode = n }
-  mcp(req, res)
+  ;(req.url!.startsWith('/calendar/') ? calendar : mcp)(req, res)
 }).listen(0, '127.0.0.1')
 await once(server, 'listening')
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
@@ -60,5 +61,8 @@ const query = new URLSearchParams({ response_type: 'code', client_id: CLIENT, re
 assert.deepEqual(await (await fetch(`${base}/oauth/request?${query}`)).json(), { clientHost: 'claude.ai', redirectHost: 'claude.ai', local: false })
 query.set('client_id', 'https://example.com/client.json')
 assert.equal((await fetch(`${base}/oauth/request?${query}`)).status, 400)
+const missing = await fetch(`${base}/calendar/unknown.ics`)
+assert.deepEqual([missing.status, missing.headers.get('cache-control')], [404, 'no-store'])
+assert.equal((await fetch(`${base}/calendar/unknown.ics`, { method: 'POST' })).status, 405)
 console.log('function: ok')
 process.exit(0)

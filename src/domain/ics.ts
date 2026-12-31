@@ -30,15 +30,20 @@ function fold(line: string): string {
 }
 const escape = (t: string) => t.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n')
 
-/** Googleカレンダーなどに取り込めるファイル（iCalendar形式）。同じ日の予定のIDは、版が変わっても同じにする */
-export function toIcs(o: { staffId: string; events: Event[]; version: number; updatedAt: Date }): string {
-  const stamp = `${o.updatedAt.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
+export interface MonthEvents { events: Event[]; version: number; updatedAt: Date }
+/**
+ * Googleカレンダーなどが読める形（iCalendar形式）にする。同じ日の予定のIDは、版が変わっても同じにする。
+ * feed は、登録用のURLで配るとき。カレンダーの名前と、1時間ごとに読み直してほしいことを伝える
+ */
+export function toIcs(o: { staffId: string; months: MonthEvents[]; feed?: boolean }): string {
+  const stamp = (d: Date) => `${d.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//medical-shift//JA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    ...o.events.flatMap((e) => [
-      'BEGIN:VEVENT', `UID:${e.date}_${o.staffId}@medical-shift`, `DTSTAMP:${stamp}`, `SEQUENCE:${o.version}`,
+    ...(o.feed ? ['X-WR-CALNAME:シフト', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'] : []),
+    ...o.months.flatMap((m) => m.events.flatMap((e) => [
+      'BEGIN:VEVENT', `UID:${e.date}_${o.staffId}@medical-shift`, `DTSTAMP:${stamp(m.updatedAt)}`, `SEQUENCE:${m.version}`,
       `DTSTART;VALUE=DATE:${compact(e.date)}`, `DTEND;VALUE=DATE:${compact(nextDay(e.date))}`,
-      `SUMMARY:${escape(e.text)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT']),
+      `SUMMARY:${escape(e.text)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'])),
     'END:VCALENDAR', '',
   ].map(fold).join('\r\n')
 }
