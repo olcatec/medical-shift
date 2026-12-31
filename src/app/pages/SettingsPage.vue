@@ -62,6 +62,7 @@ const save = () => run(async () => {
       <template v-if="draft.night.need > 0">
         <label class="flex items-center gap-2 text-sm"><input v-model="draft.night.includesDay" type="checkbox" />平日は日勤に続けて当直に入る</label>
         <label class="flex items-center gap-2 text-sm">同じ人の次の当直は、最短で <NumberField v-model="draft.night.minGap" label="当直の間隔" :min="2" :max="14" />日後</label>
+        <p class="text-sm">当直者のうち、次の部門の業務ができる人（習熟度2以上）を何名入れるか。0なら条件にしません。</p>
         <NightSkillsEditor v-model="draft.night" :sections="draft.sections" />
       </template>
       <label class="flex items-center gap-2 text-sm">連続勤務は <NumberField v-model="draft.maxConsecutive" label="連続勤務の上限" :min="2" :max="12" />日まで（当直明けを含む）</label>

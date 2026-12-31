@@ -218,6 +218,7 @@ try {
     return null
   })
   assert.deepEqual(shown, ['シフト作成', pushed[0]!.body, `/my-requests/${month}`])
+  await staff.getByText('未提出', { exact: true }).waitFor()
   await staff.getByRole('main').getByRole('link', { name: /まで/ }).click()
 
   // 提出するまでは管理者に見えない
@@ -248,6 +249,16 @@ try {
   await admin.getByRole('button', { name: '技士 花子 6日: できれば休み' }).waitFor()
   await admin.getByRole('button', { name: '技士 花子 12日: 当直・オンコール免除' }).waitFor()
   await admin.getByText('未入力 1名: 技士 太郎').waitFor()
+  await admin.getByLabel('5日の休み希望 1名').waitFor()
+  await admin.getByLabel('12日の休み希望 0名').waitFor()
+  await admin.getByRole('link', { name: 'ホーム' }).click()
+  await admin.getByText(/募集中（締切 .+）。未提出 1名（技士 太郎）/).waitFor()
+  await admin.getByText('まだ作っていません').waitFor()
+  if (shots) await admin.screenshot({ path: `${shots}/home-planner.png`, fullPage: true })
+  await admin.getByRole('link', { name: '休暇希望', exact: true }).click()
+  await staff.getByRole('link', { name: 'ホーム' }).click()
+  await staff.getByText('提出済み（3日）').waitFor()
+  await staff.goto(`${URL_}/my-requests/${month}`)
   if (shots) {
     await staff.setViewportSize({ width: 390, height: 800 })
     await staff.screenshot({ path: `${shots}/my-requests.png`, fullPage: true })
@@ -295,6 +306,17 @@ try {
   const own = staff.getByRole('region', { name: '自分のシフト' })
   await own.waitFor()
   await own.getByText('当直', { exact: true }).first().waitFor()
+
+  // 希望どおりになったかと、日付を押したときのメンバー
+  await own.getByText(/3日のうち\d日が希望どおりです/).waitFor()
+  await own.getByRole('button', { name: /^7 / }).click()
+  await staff.getByRole('region', { name: '選んだ日のメンバー' }).getByText(/技士 (花子|太郎)/).first().waitFor()
+  await own.getByRole('button', { name: /^7 / }).click()
+  // カレンダーに取り込むファイル
+  await staff.getByText('カレンダーに入れる').click()
+  const [ics] = await Promise.all([staff.waitForEvent('download'), staff.getByRole('button', { name: /の予定をファイルに保存/ }).click()])
+  assert.match(ics.suggestedFilename(), /\.ics$/)
+  assert.match(await readFile(await ics.path(), 'utf8'), /^BEGIN:VCALENDAR\r\n[^]+SUMMARY:[^]+END:VCALENDAR\r\n$/)
 
   // 手直しは、改めて公開するまでスタッフに見えない
   const before = await own.innerText()
@@ -367,7 +389,9 @@ try {
   assert.match(await readFile(await download.path(), 'utf8'), /"技士 花子",/)
   if (shots) {
     await staff.setViewportSize({ width: 390, height: 900 })
-    await staff.screenshot({ path: `${shots}/shifts.png` })
+    await own.getByRole('button', { name: /^20 / }).click()
+    await staff.getByText('カレンダーに入れる').click()
+    await staff.screenshot({ path: `${shots}/shifts.png`, fullPage: true })
     await staff.setViewportSize({ width: 1280, height: 720 })
   }
 
@@ -480,8 +504,10 @@ try {
     await staff.screenshot({ path: `${shots}/fail-staff.png` })
   }
   console.error('admin:', await admin.locator('body').innerText(), '\nstaff:', await staff.locator('body').innerText(), failures, '\noidc:', await oidc.locator('body').innerText())
-  throw e
+  console.error(e)
+  process.exitCode = 1
 } finally {
-  await browser.close()
-  await server.close()
+  // 画面のないEdgeは、閉じる処理が返らないことがある。結果はもう出ているので、待ちすぎない
+  await Promise.race([browser.close().then(() => server.close()), new Promise((r) => setTimeout(r, 10_000))])
+  process.exit()
 }

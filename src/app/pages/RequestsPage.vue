@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
-import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, type RequestType } from '../../domain/requests.ts'
+import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, wantsOff, type RequestType } from '../../domain/requests.ts'
 import CopyText from '../components/CopyText.vue'
 import NumberField from '../components/NumberField.vue'
 import RequestPicker from '../components/RequestPicker.vue'
@@ -51,6 +51,8 @@ const message = computed(() => period.value?.deadline
 const { values, save } = useOptimistic<RequestDoc['days']>(() => Object.fromEntries((requests.value ?? []).map((r) => [r.id, r.days])), error)
 const daysOf = (staffId: string) => values[`${month.value}_${staffId}`]
 const type = ref<RequestType>('off')
+/** 日ごとの、休み希望（×と△）の人数 */
+const offs = computed(() => days.value.map((_, i) => active.value.filter((s) => { const t = daysOf(s.id)?.[i + 1]; return !!t && wantsOff(t) }).length))
 const waiting = computed(() => active.value.filter((s) => !daysOf(s.id)))
 function tap(staffId: string, day: number) {
   const id = `${month.value}_${staffId}`, data = { month: month.value, staffId, days: toggleRequest(daysOf(staffId) ?? {}, day, type.value) }
@@ -104,6 +106,13 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
               </td>
             </tr>
           </tbody>
+          <tfoot>
+            <tr>
+              <th class="sticky left-0 whitespace-nowrap bg-white pr-3 text-left font-normal">休み希望の人数</th>
+              <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 text-center" :class="[{ 'bg-slate-100': d.kind !== 'weekday' }, offs[i] ? 'font-bold' : 'text-slate-400']"
+                :aria-label="`${i + 1}日の休み希望 ${offs[i]}名`">{{ offs[i] }}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </section>

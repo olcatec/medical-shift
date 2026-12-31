@@ -1,6 +1,6 @@
 import { weeksOf } from './calendar.ts'
 import { hasDuty, wantsOff } from './requests.ts'
-import type { Cell, Plan, Problem, Section, Staff } from './types.ts'
+import type { Cell, Plan, Problem, Request, Section, Staff } from './types.ts'
 
 export interface Issue {
   /** error: 必ず守る条件の違反 / warn: 避けられなかった条件 */
@@ -27,6 +27,11 @@ export function onCallNeed(p: Problem, k: Section, day: number, onNight: Staff[]
 
 /** 公休に数える日。オンコールだけの日も含む */
 export const isOff = (c: Cell) => c.sectionId === null && !c.night && !c.after
+/** 希望どおりの予定か */
+export const isMet = (type: Request['type'], c: Cell) =>
+  type === 'off' ? isOff(c) && c.onCall === null : type === 'offWish' ? isOff(c) : type === 'workWish' ? !isOff(c) : !hasDuty(c)
+
+const UNMET = { off: 'required-off', offWish: 'off-wish', workWish: 'work-wish', noNight: 'no-night' } as const
 
 /**
  * シフト案の検算。手直し画面の警告にも使う。
@@ -112,11 +117,7 @@ export function check(p: Problem, plan: Plan): Issue[] {
   })
 
   for (const r of p.requests) {
-    const off = isOff(cell(r.staffId, r.day))
-    if (r.type === 'off' && (!off || cell(r.staffId, r.day).onCall !== null)) add('error', 'required-off', r.day, [r.staffId])
-    if (r.type === 'offWish' && !off) add('warn', 'off-wish', r.day, [r.staffId])
-    if (r.type === 'workWish' && off) add('warn', 'work-wish', r.day, [r.staffId])
-    if (r.type === 'noNight' && hasDuty(cell(r.staffId, r.day))) add('warn', 'no-night', r.day, [r.staffId])
+    if (!isMet(r.type, cell(r.staffId, r.day))) add(r.type === 'off' ? 'error' : 'warn', UNMET[r.type], r.day, [r.staffId])
     if (wantsOff(r.type) && r.day > 0 && hasDuty(cell(r.staffId, r.day - 1))) add('error', 'before-off', r.day - 1, [r.staffId])
   }
   const last = p.days.length - 1
