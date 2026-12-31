@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
 import { hasOnCall } from '../../domain/setup.ts'
+import HelpTip from '../components/HelpTip.vue'
 import NameField from '../components/NameField.vue'
 import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
@@ -36,7 +37,6 @@ async function add() {
 </script>
 
 <template>
-  <h1 class="title">スタッフ</h1>
   <p v-if="loadError || error" class="error mb-2" role="alert">{{ loadError || error }}</p>
   <p v-if="!staff || !skills || settings === undefined" class="note">読み込み中…</p>
   <template v-else>
@@ -46,7 +46,7 @@ async function add() {
       <p v-else class="note">スタッフと部門を登録すると入力できます。</p>
     </section>
     <section class="card">
-      <h2 class="mb-2 font-bold">登録</h2>
+      <h2 class="mb-2 font-bold">名簿 <HelpTip about="休止">「休止にする」と、シフト作成の対象から外れます。終わった月と今月のシフトは残ります。</HelpTip></h2>
       <form class="mb-3 flex gap-2" @submit.prevent="add">
         <input v-model.trim="name" class="input" placeholder="氏名" aria-label="追加するスタッフの氏名" required maxlength="100" />
         <button class="btn-primary" :disabled="busy">追加</button>
@@ -58,7 +58,6 @@ async function add() {
           <button class="btn" :disabled="busy" @click="change(s.id, { active: !s.active })">{{ s.active ? '休止にする' : '再開する' }}</button>
         </li>
       </ul>
-      <p class="note mt-3">休止にしたスタッフはシフト作成の対象から外れます。終わった月と今月のシフトは残ります。</p>
     </section>
   </template>
 </template>

@@ -37,7 +37,7 @@ const examples = computed(() => isPlanner.value
 </script>
 
 <template>
-  <h1 class="title">AIとの接続</h1>
+  <h1 v-if="!isPlanner" class="title">AIとの接続</h1>
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
   <p v-if="!hasAi">この病院では、AIとの接続は使えません。</p>
   <div v-else class="flex max-w-3xl flex-col gap-4">

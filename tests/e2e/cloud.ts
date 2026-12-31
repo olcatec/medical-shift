@@ -14,6 +14,7 @@ import { openAs } from '../../src/mcp/openAs.ts'
 import { sendNotice } from '../../src/notify/send.ts'
 import { ownerLink, registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
+import { openSettings } from './menu.ts'
 
 const PROJECT = 'demo-medical-shift'
 const DOCS = `http://127.0.0.1:18180/v1/projects/${PROJECT}/databases/(default)/documents`
@@ -170,7 +171,7 @@ try {
     await admin.getByRole('button', { name: '追加' }).click()
     await admin.getByLabel(`${name}の氏名`).waitFor()
   }
-  await admin.getByRole('link', { name: 'メンバーと招待' }).click()
+  await openSettings(admin, 'メンバーと招待')
   await admin.getByRole('button', { name: '招待リンクを作成' }).click()
   const link = await admin.getByRole('textbox', { name: '招待リンク' }).inputValue()
 
@@ -188,13 +189,14 @@ try {
   // 承認: 同じ氏名のスタッフが自動で選ばれる
   const request = admin.getByRole('region', { name: '参加申請' })
   await request.waitFor()
+  await admin.getByRole('link', { name: /^設定\s*承認待ち\s*1\s*件$/ }).waitFor()
   assert.equal(await request.getByLabel('対応するスタッフ').locator('option:checked').innerText(), '技士 花子')
   if (shots) await admin.screenshot({ path: `${shots}/members.png`, fullPage: true })
   await request.getByRole('button', { name: '承認' }).click()
   await staff.getByText('参加しました').waitFor()
   await staff.getByRole('button', { name: '開く' }).click()
   await staff.getByText('現在、募集中の月はありません').waitFor()
-  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['公開シフト', '自分の希望'])
+  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['ホーム', 'シフト表', '自分の希望'])
 
   // 通知を受け取る
   await staff.getByRole('button', { name: '通知を受け取る' }).click()
@@ -358,7 +360,7 @@ try {
   assert.equal((await feed(await staff.getByLabel('登録用のURL').inputValue())).status, 200)
 
   // チャットへの投稿先
-  await admin.getByRole('link', { name: '通知', exact: true }).click()
+  await openSettings(admin, '通知')
   await admin.getByLabel('投稿用のURL').fill('https://example.com/hook')
   await admin.getByRole('button', { name: '追加' }).click()
   await admin.getByText('投稿用のURLを入れてください').waitFor()
@@ -380,11 +382,18 @@ try {
   await own.getByText('変', { exact: true }).first().waitFor()
   await staff.getByRole('link', { name: 'ホーム' }).click()
   await staff.getByText(/あなたの予定が\d日変わっています/).waitFor()
-  if (shots) {
-    await staff.setViewportSize({ width: 390, height: 900 })
-    await staff.screenshot({ path: `${shots}/home.png`, fullPage: true })
-    await staff.setViewportSize({ width: 1280, height: 720 })
-  }
+  // スマホでは、メニューが下に出る。残りは「その他」を押すと開き、Escキーで閉じる
+  await staff.setViewportSize({ width: 390, height: 900 })
+  assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['ホーム', 'シフト', '希望'])
+  if (shots) await staff.screenshot({ path: `${shots}/home.png`, fullPage: true })
+  await staff.getByRole('button', { name: 'その他' }).click()
+  await staff.getByRole('button', { name: 'ログアウト' }).waitFor()
+  if (shots) await staff.screenshot({ path: `${shots}/more.png` })
+  await staff.keyboard.press('Escape')
+  assert.equal(await staff.getByRole('button', { name: 'ログアウト' }).count(), 0)
+  await staff.setViewportSize({ width: 1280, height: 720 })
+  await staff.getByRole('button', { name: 'アカウント' }).click()
+  await staff.getByRole('button', { name: 'ログアウト' }).waitFor()
   await staff.goto(`${URL_}/shifts/${month}`)
   // 前の版を見て、下書きに戻す。公開中のシフトは変わらない
   admin.on('dialog', (d) => void d.accept())
@@ -437,7 +446,7 @@ try {
   await staff.goto(connectUrl)
   await staff.getByRole('button', { name: '許可する' }).click()
   await staff.getByText('この病院では、AIとの接続が許可されていません').waitFor()
-  await admin.getByRole('link', { name: 'AIとの接続' }).click()
+  await openSettings(admin, 'AIとの接続')
   await admin.getByLabel('この病院のメンバー全員に、AIとの接続を許可する').check()
   await admin.getByLabel('接続先のURL').waitFor()
   if (shots) await admin.screenshot({ path: `${shots}/ai-cloud.png`, fullPage: true })
@@ -460,11 +469,13 @@ try {
   assert.match(await ask(), /invalid_token/)
   await staff.goto(`${URL_}/shifts/${month}`)
 
-  await admin.getByRole('link', { name: 'メンバーと招待' }).click()
+  await openSettings(admin, 'メンバーと招待')
   const row = admin.getByRole('region', { name: 'メンバー' }).locator('div', { hasText: 'hanako@example.com' })
   await row.getByLabel('権限').selectOption('scheduler')
   await staff.getByRole('navigation').getByRole('link', { name: 'スタッフ' }).click()
   await staff.getByLabel('技士 太郎の氏名').waitFor()
+  await staff.getByRole('link', { name: '設定', exact: true }).click()
+  await staff.getByRole('link', { name: '勤務の条件' }).waitFor()
   assert.equal(await staff.getByRole('link', { name: 'メンバーと招待' }).count(), 0)
 
   // 除名すると見られなくなる
@@ -488,14 +499,14 @@ try {
   await other.getByRole('button', { name: 'ログイン', exact: true }).click()
   await other.getByRole('button', { name: 'テスト病院' }).waitFor()
   await other.getByRole('button', { name: '第二病院' }).click()
-  await other.getByRole('banner').getByText('第二病院').waitFor()
+  await other.getByRole('heading', { name: '第二病院' }).waitFor()
 
   // 書き出したファイルを別の病院に読み込む。前の内容は先にダウンロードされる
-  await admin.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(admin, 'データ')
   const [file] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'ファイルに保存' }).click()])
   assert.match(file.suggestedFilename(), /^シフト作成_テスト病院_\d{8}\.json$/)
   other.on('dialog', (d) => d.accept())
-  await other.getByRole('link', { name: 'データ', exact: true }).click()
+  await openSettings(other, 'データ')
   await other.getByLabel('読み込むファイル').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
   await other.getByText('このアプリのデータファイルではありません').waitFor()
   await other.getByLabel('読み込むファイル').setInputFiles(await file.path())

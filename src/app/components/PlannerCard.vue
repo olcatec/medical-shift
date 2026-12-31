@@ -40,7 +40,7 @@ const collecting = computed(() => !props.next && !draft.value && (local ? waitin
       <dl class="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"><dt>休暇希望</dt><dd>{{ requestState }}</dd><dt>シフト表</dt><dd>{{ shiftState }}</dd></dl>
       <div class="flex flex-wrap gap-2">
         <RouterLink to="/requests" :class="collecting ? 'btn-primary' : 'btn'">休暇希望を開く</RouterLink>
-        <RouterLink :to="`/schedule/${target}`" :class="collecting ? 'btn' : 'btn-primary'">{{ next || draft ? 'シフト表を開く' : 'シフトを作る' }}</RouterLink>
+        <RouterLink :to="`/schedule/${target}`" :class="collecting ? 'btn' : 'btn-primary'">{{ next || draft ? 'シフトを直す' : 'シフトを作る' }}</RouterLink>
         <RouterLink v-if="current" :to="`/schedule/${month}`" class="btn">今月（{{ monthLabel(month) }}）を直す</RouterLink>
       </div>
     </template>

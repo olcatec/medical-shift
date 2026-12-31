@@ -53,7 +53,7 @@ export async function listen(dir, call) {
   }
 }
 
-export const NOT_RUNNING = 'シフト作成アプリに接続できません。アプリを開き、「AIとの接続」の画面で接続を許可してから、もう一度試してください'
+export const NOT_RUNNING = 'シフト作成アプリに接続できません。アプリを開き、「設定」→「AIとの接続」の画面で接続を許可してから、もう一度試してください'
 
 /** 接続口側。アプリに頼み、結果の文字列を受け取る */
 export async function request(dir, name, args) {
