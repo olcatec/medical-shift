@@ -24,6 +24,7 @@ npm run test:electron   # Electronや保存処理に関わる場合
 - 自動作成の条件を変えるときは、`src/solver/model.ts`（作成）と `src/domain/check.ts`（検算）の両方を直します。誤りを見つけられるよう、検算はソルバーのコードを使いません。
   `node scripts/bench.ts standard 1` などで、作成時間が大きく伸びていないかも確かめてください。
 - 保存処理は、Firebase版とPC版の両方で動く必要があります。共通のテストは `tests/storeContract.ts` です。
+- `package.json` の `overrides` は、`firebase-tools` と `electron-builder` が使う部品の脆弱性を直すためのものです。どちらかを更新したら、1つずつ外して `npm audit` が0件のままなら消してください。
 
 ## ライセンス
 提供された変更は、このリポジトリと同じ [AGPL-3.0](LICENSE) で公開されます。
