@@ -5,7 +5,7 @@ import { buildProblem, planOf, rowsOf, type Rows } from '../domain/build.ts'
 import { addMonths, dayOfWeek, daysOfMonth, monthLabel, thisMonth, WEEKDAYS } from '../domain/calendar.ts'
 import { check, type Issue } from '../domain/check.ts'
 import { findConflicts } from '../domain/conflicts.ts'
-import { cellLabel, describeConflict, describeIssue, groupIssues, shortNames } from '../domain/label.ts'
+import { cellLabel, describeConflict, groupIssues, issueText as describe, shortNames } from '../domain/label.ts'
 import { REQUEST_LABEL, type RequestType } from '../domain/requests.ts'
 import { hasOnCall, KIND_LABEL, KINDS, LEVEL_LABEL } from '../domain/setup.ts'
 import type { Cell, Problem } from '../domain/types.ts'
@@ -100,7 +100,7 @@ const MAX_ISSUES = 60
 function issueText(p: Problem, issues: Issue[]): string {
   if (issues.length === 0) return '確認が必要な点: なし'
   const sorted = groupIssues(issues).sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error') || (a.day ?? -1) - (b.day ?? -1))
-  const lines = sorted.slice(0, MAX_ISSUES).map((i) => `- ${i.severity === 'error' ? '【違反】' : ''}${i.day !== null ? `${i.day + 1}日${i.code === 'section-switch' ? 'の週' : ''} ` : ''}${describeIssue(i, p)}`)
+  const lines = sorted.slice(0, MAX_ISSUES).map((i) => `- ${i.severity === 'error' ? '【違反】' : ''}${describe(i, p)}`)
   return [`確認が必要な点（${sorted.length}件。【違反】は必ず守る条件を満たしていないもの）:`, ...lines,
     ...(sorted.length > MAX_ISSUES ? [`- ほか${sorted.length - MAX_ISSUES}件`] : [])].join('\n')
 }

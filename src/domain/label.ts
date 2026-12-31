@@ -87,6 +87,40 @@ export function describeIssue(i: Issue, p: Problem): string {
   return text[i.code]()
 }
 
+/** 日付を付けた説明 */
+export const issueText = (i: Issue, p: Problem) =>
+  `${i.day === null ? '' : `${i.day + 1}日${i.code === 'section-switch' ? 'の週' : ''} `}${describeIssue(i, p)}`
+
+export interface IssueKind { label: string; /** 例: 11日 */ count: string; severity: Issue['severity']; issues: Issue[] }
+/** 同じ種類の指摘を、短い名前と数にまとめる。並び順は、それぞれの最初の1件に合わせる */
+export function issueKinds(issues: Issue[], p: Problem): IssueKind[] {
+  const label = (i: Issue): string => {
+    const section = p.sections.find((k) => k.id === i.sectionId)?.name ?? '（削除した部門）'
+    const text: Record<Issue['code'], string> = {
+      'required-off': '休み必須の日に勤務', 'before-off': '休み希望の前日に当直など', unskilled: '担当しない部門', 'after-night': '当直明けに予定',
+      consecutive: '連続勤務が長い', 'night-gap': '当直の間隔が短い', 'night-ineligible': '当直に入らない人の当直', 'trainee-alone': '見習いに責任者が不足',
+      lock: '固定と違う予定', cell: '当直の日の日中', 'section-short': `${section}不足`, 'lead-short': `${section}の責任者なし`, 'lead-none': `${section}の責任者が未登録`,
+      'night-short': '当直不足', 'night-skill-short': `当直の${section}担当不足`, 'oncall-short': `${section}オンコール不足`, 'oncall-invalid': 'オンコールに入れない人',
+      'affinity-strong': '相性（強く避ける）', 'affinity-avoid': '相性', 'off-count': i.amount < 0 ? '公休が少ない' : '公休が多い', 'off-cut-over': '公休が上限を超えて少ない',
+      'off-wish': '希望がかなわない', 'work-wish': '希望がかなわない', 'no-night': '希望がかなわない', 'section-switch': '週の途中で部門が変わる',
+    }
+    return text[i.code]
+  }
+  const kinds = new Map<string, IssueKind>()
+  for (const i of issues) {
+    const name = label(i), kind = kinds.get(name)
+    if (kind) kind.issues.push(i)
+    else kinds.set(name, { label: name, count: '', severity: i.severity, issues: [i] })
+  }
+  const distinct = (values: unknown[]) => new Set(values).size
+  for (const k of kinds.values()) {
+    const [first] = k.issues
+    k.count = first!.code === 'lead-none' ? '' : first!.day === null ? `${distinct(k.issues.flatMap((i) => i.staffIds))}名`
+      : first!.staffIds.length === 0 ? `${distinct(k.issues.map((i) => i.day))}日` : `${k.issues.length}件`
+  }
+  return [...kinds.values()]
+}
+
 export function describeConflict(c: Conflict, p: Problem): string {
   const who = `${p.staff.find((s) => s.id === c.staffId)?.name ?? ''}さん`
   return `${c.day + 1}日 ${{

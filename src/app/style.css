@@ -8,6 +8,14 @@
   .input { @apply rounded border border-slate-300 bg-white px-2 py-1.5; }
   .error { @apply text-sm text-red-700; }
   .note { @apply text-sm text-slate-600; }
+  /* 状態の印 */
+  .badge { @apply inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-xs text-slate-800; }
+  .badge-ok { @apply bg-teal-100 text-teal-900; }
+  .badge-warn { @apply bg-amber-100 text-amber-900; }
+  /* 指摘の種類。押すと内訳が開く */
+  .chip { @apply relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm text-amber-950 hover:bg-amber-100 pointer-coarse:min-h-11; }
+  .chip-error { @apply border-red-200 bg-red-50 text-red-800 hover:bg-red-100; }
+  .chip[aria-pressed="true"], .chip[aria-expanded="true"] { @apply outline-2 outline-current; }
   .btn, .btn-primary { @apply pointer-coarse:min-h-11; }
 }
 

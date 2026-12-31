@@ -1,29 +1,14 @@
 <script setup lang="ts">
-import { monthLabel } from '../../domain/calendar.ts'
-import { toCsv } from '../../domain/label.ts'
-import type { Cell, Day } from '../../domain/types.ts'
-import { desktop } from '../desktop.ts'
-import { download } from '../download.ts'
-import { session } from '../session.ts'
-import { useTask } from '../useTask.ts'
+import { Download, FileText, Printer } from '@lucide/vue'
+import { useExport, type ExportSource } from '../useExport.ts'
 
-const props = defineProps<{
-  month: string; days: Day[]; staff: { id: string; name: string }[]; sections: { id: string; name: string }[]; rows: Record<string, Cell[]>
-}>()
-const { busy, error, run } = useTask()
-const title = () => `${session.current?.facility.name ?? ''} ${monthLabel(props.month)} シフト`.trim()
-
-function csv() {
-  const text = toCsv(title(), props.days.map((d) => d.date), props.staff, props.rows, props.sections)
-  download(`${title()}.csv`, text, 'text/csv')
-}
-const print = () => window.print()
-const pdf = () => run(() => desktop!.savePdf(title()))
+const props = defineProps<ExportSource>()
+const { busy, error, csv, print, pdf } = useExport(() => props)
 </script>
 
 <template>
-  <button class="btn" @click="csv">CSV</button>
-  <button class="btn" @click="print">印刷</button>
-  <button v-if="desktop" class="btn" :disabled="busy" @click="pdf">PDF</button>
+  <button class="btn" @click="csv"><Download class="size-4" />CSV</button>
+  <button class="btn" @click="print"><Printer class="size-4" />印刷</button>
+  <button v-if="pdf" class="btn" :disabled="busy" @click="pdf"><FileText class="size-4" />PDF</button>
   <span v-if="error" class="error" role="alert">{{ error }}</span>
 </template>
