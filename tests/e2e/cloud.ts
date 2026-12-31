@@ -11,7 +11,7 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { createCloudHandler } from '../../src/mcp/cloud.ts'
 import { openAs } from '../../src/mcp/openAs.ts'
 import { sendNotice } from '../../src/notify/send.ts'
-import { registerFacility } from '../../scripts/lib/bootstrap.ts'
+import { ownerLink, registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
 
 const PROJECT = 'demo-medical-shift'
@@ -123,7 +123,7 @@ async function deliver(fid: string, type: string) {
 
 try {
   // 導入コマンドと同じ処理で登録する
-  const FID = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, 'テスト病院', 'owner@example.com')
+  const owner = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, 'テスト病院', 'owner@example.com'), FID = owner.id
 
   const oidcDone = oidcLogin()
   oidcDone.catch(() => {}) // 失敗は最後の await で報告する
@@ -148,12 +148,19 @@ try {
   await admin.getByRole('button', { name: 'Googleで続ける' }).waitFor()
   await signUp(admin, 'owner@example.com')
   await admin.getByText('まだ病院に参加していません').waitFor()
-  assert.equal(await admin.getByRole('button', { name: '管理者として始める' }).count(), 0)
+  // リンクがなければ、メールの確認が済んでも管理者になれない
+  await admin.goto(ownerLink(URL_, { ...owner, code: 'wrong' }))
   await admin.getByRole('button', { name: '確認しました' }).click()
   await admin.getByRole('alert').waitFor()
   await verifyEmail('owner@example.com')
   await admin.getByRole('button', { name: '確認しました' }).click()
   await admin.getByRole('button', { name: '管理者として始める' }).click()
+  await admin.getByText('リンクが正しくない').waitFor()
+  await admin.goto(ownerLink(URL_, owner))
+  await admin.getByText('「テスト病院」の管理者になります').waitFor()
+  if (shots) await admin.screenshot({ path: `${shots}/start.png` })
+  await admin.getByRole('button', { name: '管理者として始める' }).click()
+  await admin.getByRole('button', { name: '開く' }).click()
 
   // スタッフの登録と招待
   await admin.getByRole('link', { name: 'スタッフ', exact: true }).first().click()
@@ -169,6 +176,10 @@ try {
   // スタッフ: 招待リンクから申請
   await staff.goto(link)
   await signUp(staff, 'hanako@example.com')
+  await staff.getByText('参加を申請する前に').waitFor()
+  assert.equal(await staff.getByLabel('氏名').count(), 0)
+  await verifyEmail('hanako@example.com')
+  await staff.getByRole('button', { name: '確認しました' }).click()
   await staff.getByLabel('氏名').fill('技士 花子')
   await staff.getByRole('button', { name: '参加を申請' }).click()
   await staff.getByText('申請しました').waitFor()
@@ -426,11 +437,11 @@ try {
   assert.equal((await devices.doc(phone).get()).exists, false)
 
   // 2つの病院に所属する人が別の端末でログインすると、病院名から選べる
-  const second = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, '第二病院', 'nobody@example.com')
+  const { id: second } = await registerFacility({ projectId: PROJECT, token: 'owner', host: 'http://127.0.0.1:18180' }, '第二病院', 'nobody@example.com')
   const { documents } = await (await fetch(`${DOCS}/facilities/${FID}/members`, { headers: { Authorization: 'Bearer owner' } })).json() as
     { documents: { fields: { uid: { stringValue: string }; email: { stringValue: string } } }[] }
-  const owner = documents.find((d) => d.fields.email.stringValue === 'owner@example.com')!
-  await seed(`facilities/${second}/members/${owner.fields.uid.stringValue}`, owner.fields)
+  const account = documents.find((d) => d.fields.email.stringValue === 'owner@example.com')!
+  await seed(`facilities/${second}/members/${account.fields.uid.stringValue}`, account.fields)
   const other = await open('other')
   await other.goto(URL_)
   await other.getByLabel('メールアドレス').fill('owner@example.com')

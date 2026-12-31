@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestContext, type RulesTestEnvironment,
@@ -226,6 +227,14 @@ describe('招待と参加', () => {
     await assertFails(join('new2', CODE, { email: 'fake@x.test' }))
     await assertFails(join('staff1A', CODE))
   })
+  it('確認していないメールアドレスでは申請できない。アドレスがなければ、空で申請する', async () => {
+    const send = (db: ReturnType<typeof as>, uid: string, email: string) => setDoc(doc(db, `facilities/A/joinRequests/${uid}`), { uid, name: '技士 花子', email, inviteCode: CODE })
+    await assertFails(send(as('new', false), 'new', 'new@x.test'))
+    await assertFails(send(as('new', false), 'new', ''))
+    const oidc = env.authenticatedContext('oidc').firestore()
+    await assertFails(send(oidc, 'oidc', 'staff1A@x.test'))
+    await assertSucceeds(send(oidc, 'oidc', ''))
+  })
   it('申請しただけでは読めず、管理者の承認で参加できる', async () => {
     await assertSucceeds(join('new', CODE))
     await assertFails(list('new', 'facilities/A/staff'))
@@ -244,16 +253,17 @@ describe('招待と参加', () => {
 })
 
 describe('運営者と最初の管理者', () => {
+  const codeHash = createHash('sha256').update(CODE).digest('hex')
   const create = (uid: string) => {
     const db = as(uid), batch = writeBatch(db)
     batch.set(doc(db, 'facilities/C'), { name: '病院C', suspended: false })
-    batch.set(doc(db, 'ownerInvites/C'), { email: 'owner@x.test', facilityName: '病院C' })
+    batch.set(doc(db, 'ownerInvites/C'), { email: 'owner@x.test', facilityName: '病院C', codeHash })
     return batch.commit()
   }
-  const claim = (uid: string, verified = true) => {
+  const claim = (uid: string, { verified = true, code = CODE, claimedBy = uid } = {}) => {
     const db = as(uid, verified), batch = writeBatch(db)
     batch.set(doc(db, `facilities/C/members/${uid}`), { uid, role: 'admin', staffId: null, name: uid, email: '' })
-    batch.delete(doc(db, 'ownerInvites/C'))
+    batch.update(doc(db, 'ownerInvites/C'), { code, claimedBy })
     return batch.commit()
   }
 
@@ -263,18 +273,37 @@ describe('運営者と最初の管理者', () => {
     await each(COLLECTIONS, (c) => assertFails(list('op', `facilities/A/${c}`)))
     await assertFails(setDoc(doc(as('op'), 'facilities/A/members/op'), { uid: 'op', role: 'admin', staffId: null, name: '', email: '' }))
     // 既存の病院に招待を作って入り込むこともできない
-    await assertFails(setDoc(doc(as('op'), 'ownerInvites/A'), { email: 'op@x.test', facilityName: 'A' }))
+    await assertFails(setDoc(doc(as('op'), 'ownerInvites/A'), { email: 'op@x.test', facilityName: 'A', codeHash }))
     await assertFails(setDoc(doc(as('adminA'), 'platformAdmins/adminA'), {}))
   })
-  it('指定された確認済みメールの本人だけが、一度だけ管理者になれる', async () => {
+  it('指定された確認済みメールの本人が、コードを示したときだけ、一度だけ管理者になれる', async () => {
     await assertSucceeds(create('op'))
     await assertFails(claim('stranger'))
-    await assertFails(claim('owner', false))
+    await assertFails(claim('owner', { verified: false }))
+    await assertFails(claim('owner', { code: 'zzzzzzzzzz0123456789' }))
+    await assertFails(claim('owner', { code: codeHash })) // 読める値では登録できない
+    await assertFails(claim('owner', { claimedBy: 'stranger' }))
+    const db = as('owner')
+    await assertFails(updateDoc(doc(db, 'ownerInvites/C'), { code: CODE, claimedBy: 'owner' })) // 登録と同時でなければならない
+    await assertFails(updateDoc(doc(db, 'ownerInvites/C'), { codeHash: 'a'.repeat(64) }))
+    await assertFails(setDoc(doc(db, 'facilities/C/members/owner'), { uid: 'owner', role: 'admin', staffId: null, name: '', email: '' }))
     await assertFails(deleteDoc(doc(as('owner'), 'ownerInvites/C')))
     await assertSucceeds(getDocs(query(collection(as('owner'), 'ownerInvites'), where('email', '==', 'owner@x.test'))))
     await assertSucceeds(claim('owner'))
     await assertSucceeds(list('owner', 'facilities/C/members'))
     await assertFails(claim('owner'))
+    await assertFails(deleteDoc(doc(as('stranger'), 'ownerInvites/C')))
+    await assertSucceeds(deleteDoc(doc(as('owner'), 'ownerInvites/C')))
+    await assertFails(claim('owner'))
+  })
+  it('運営者は、宛先とコードを作り直せる。前のコードは使えない', async () => {
+    await assertSucceeds(create('op'))
+    const invite = (db: ReturnType<typeof as>) => doc(db, 'ownerInvites/C')
+    await assertFails(updateDoc(invite(as('op')), { codeHash: 'short' }))
+    await assertFails(updateDoc(invite(as('op')), { claimedBy: 'op' }))
+    await assertSucceeds(updateDoc(invite(as('op')), { codeHash: createHash('sha256').update('new').digest('hex') }))
+    await assertFails(claim('owner'))
+    await assertSucceeds(claim('owner', { code: 'new' }))
   })
 })
 

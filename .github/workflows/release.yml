@@ -1,23 +1,25 @@
 # v0.1.0 のようなタグを付けると、PC版のインストーラーを作り、下書きのリリースに載せる。
-# 内容を確かめてから、GitHubの画面で公開する
+# 内容を確かめてから、GitHubの画面で公開する。
+# 組み立てでは多くのnpmの部品が動くため、署名の鍵と書き込みの権限は、部品を入れない別のジョブだけに渡す
 name: Release
 on:
   push:
     tags: ['v*']
-permissions:
-  contents: write
+permissions: {}
 jobs:
-  desktop:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 40
-    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
       - name: タグと版が同じかを確かめる
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm ci
@@ -28,6 +30,30 @@ jobs:
         env:
           UPDATE_URL: ${{ vars.UPDATE_URL }}
           UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: release/medical-shift-setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 承認した人がいるときだけ動く。UPDATE_PRIVATE_KEY は、この環境にだけ登録する
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # npm ci をしない。ここで動かすのは、このリポジトリのコードだけにする
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: installer, path: release }
+      - name: 受け取ったものが、この版のインストーラー1つだけかを確かめる
+        run: test "$(ls release)" = "medical-shift-setup-${GITHUB_REF_NAME#v}.exe"
       - name: 更新情報に署名する
         if: vars.UPDATE_PUBLIC_KEY != ''
         run: |
@@ -45,3 +71,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes "${FILES[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,9 +1,9 @@
-import { randomInt } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
 /** このアプリが最上位に置くコレクション */
-const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants']
+const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants', 'devices']
 
 export interface Target {
   projectId: string
@@ -55,17 +55,34 @@ export async function inspect(t: Target): Promise<ProjectState> {
   return ids.includes('facilities') ? 'installed' : 'empty'
 }
 
-/** 病院と、最初の管理者の招待を登録する。病院のIDを返す */
-export async function registerFacility(t: Target, name: string, ownerEmail: string): Promise<string> {
-  const id = newId()
+const text = (stringValue: string) => ({ stringValue })
+const hash = (code: string) => text(createHash('sha256').update(code).digest('hex'))
+/** 最初の管理者だけに渡すリンク。code は控えておらず、失くしたら作り直す */
+export interface Owner { id: string; code: string }
+export const ownerLink = (origin: string, o: Owner) => `${origin}/start/${o.id}/${o.code}`
+
+/** 病院と、最初の管理者の招待を登録する */
+export async function registerFacility(t: Target, name: string, ownerEmail: string): Promise<Owner> {
+  const id = newId(), code = newId()
   const base = `projects/${t.projectId}/databases/(default)/documents`
-  const text = (stringValue: string) => ({ stringValue })
   const create = (path: string, fields: object) => ({ update: { name: `${base}/${path}`, fields }, currentDocument: { exists: false } })
   await call(t, ':commit', { writes: [
     create(`facilities/${id}`, { name: text(name), suspended: { booleanValue: false } }),
-    create(`ownerInvites/${id}`, { email: text(ownerEmail), facilityName: text(name) }),
+    create(`ownerInvites/${id}`, { email: text(ownerEmail), facilityName: text(name), codeHash: hash(code) }),
   ] })
-  return id
+  return { id, code }
+}
+
+/** まだ登録していない最初の管理者のために、リンクを作り直す。前のリンクは使えなくなる。email を渡すと宛先も変える */
+export async function renewOwner(t: Target, email?: string): Promise<(Owner & { email: string })[]> {
+  type Row = { document?: { name: string; fields: Record<string, { stringValue?: string }> } }
+  const rows = await call<Row[]>(t, ':runQuery', { structuredQuery: { from: [{ collectionId: 'ownerInvites' }] } })
+  const open = rows.flatMap((r) => (r.document && !r.document.fields.claimedBy ? [r.document] : []))
+  if (email && open.length > 1) throw new Error('登録を待っている病院が複数あるため、宛先を変えられません')
+  const owners = open.map((d) => ({ name: d.name, id: d.name.split('/').pop()!, code: newId(), email: email ?? d.fields.email?.stringValue ?? '' }))
+  if (owners.length) await call(t, ':commit', { writes: owners.map((o) => ({
+    update: { name: o.name, fields: { email: text(o.email), codeHash: hash(o.code) } }, updateMask: { fieldPaths: ['email', 'codeHash'] }, currentDocument: { exists: true } })) })
+  return owners.map(({ id, code, email }) => ({ id, code, email }))
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
