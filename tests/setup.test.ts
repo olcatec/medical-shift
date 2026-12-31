@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addMonths, dayKind, daysOfMonth, holidaysOf } from '../src/domain/calendar.ts'
-import { cycleRequest, pairId, toggleNoNight } from '../src/domain/requests.ts'
+import { toggleRequest, pairId, toggleNoNight } from '../src/domain/requests.ts'
 import { applyPreset, defaultSettings, pathOf, stepAfter, withSections, type Settings } from '../src/domain/setup.ts'
 
 describe('祝日', () => {
@@ -51,10 +51,10 @@ describe('初期設定の流れ', () => {
 })
 
 describe('希望と相性', () => {
-  it('タップで希望が一巡する', () => {
-    let days = {}
-    const seen = Array.from({ length: 5 }, () => { days = cycleRequest(days, 3); return { ...days } })
-    expect(seen).toEqual([{ 3: 'off' }, { 3: 'offWish' }, { 3: 'workWish' }, { 3: 'noNight' }, {}])
+  it('選んだ種類を付け、同じ種類をもう一度押すと消える', () => {
+    expect(toggleRequest({ 1: 'off' }, 3, 'offWish')).toEqual({ 1: 'off', 3: 'offWish' })
+    expect(toggleRequest({ 3: 'offWish' }, 3, 'off')).toEqual({ 3: 'off' })
+    expect(toggleRequest({ 1: 'off', 3: 'off' }, 3, 'off')).toEqual({ 1: 'off' })
   })
   it('空いている日をまとめて免除にし、もう一度押すと免除だけを外す', () => {
     const all = toggleNoNight({ 2: 'off' }, 3)

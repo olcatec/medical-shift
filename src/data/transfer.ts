@@ -1,6 +1,7 @@
 import { STEPS } from '../domain/setup.ts'
 import { parse, type Data } from './local.ts'
-import { COLLECTIONS, type CollectionName } from './schema.ts'
+import { versionId } from '../domain/versions.ts'
+import { COLLECTIONS, type CollectionName, type VersionDoc } from './schema.ts'
 
 /**
  * 読み込むファイルの検査。ほかの環境で作られたり、手で直されたりしたファイルでも、
@@ -35,6 +36,10 @@ const kinds = (check: Check) => object({ weekday: check, saturday: check, sunday
 const cell = object({ sectionId: or(null, id), night: bool, after: bool, onCall: or(null, id) })
 const rows = map(isId, list(cell, 31))
 const named = object({ id, name: text })
+const version = int(1, 9999)
+const memo = ok((v) => typeof v === 'string' && v.length <= 300)
+const snapshot = { rows, staff: list(named, 1000), sections: list(named, 100) }
+const changes = list(object({ version, at: date, note: memo, staff: map(isId, list(object({ day: int(1, 31), before: memo, after: memo }), 31)) }), 20)
 
 const DOCS: Record<CollectionName, { key: (k: string) => boolean; check: Check }> = {
   staff: { key: isId, check: object({ name: text, order: num, active: bool }) },
@@ -54,7 +59,9 @@ const DOCS: Record<CollectionName, { key: (k: string) => boolean; check: Check }
   requests: { key: (k) => isMonth(k.slice(0, 7)) && k[7] === '_' && isId(k.slice(8)), check: object({
     month: ok(isMonth as (v: unknown) => boolean), staffId: id, days: map(isDay, oneOf('off', 'offWish', 'workWish', 'noNight')) }) },
   drafts: { key: isMonth, check: object({ rows, locks: map(isId, list(int(0, 30), 31)), updatedAt: date }) },
-  schedules: { key: isMonth, check: object({ rows, staff: list(named, 1000), sections: list(named, 100), updatedAt: date }) },
+  schedules: { key: isMonth, check: object({ ...snapshot, updatedAt: date, version: or(undefined, version), changes: or(undefined, changes) }) },
+  versions: { key: (k) => /^\d{4}-(0[1-9]|1[0-2])_\d{3,4}$/.test(k), check: object({
+    ...snapshot, month: ok(isMonth as (v: unknown) => boolean), version, publishedAt: date, publishedBy: memo, note: memo }) },
 }
 
 /** 書き出したファイルを読み、検査済みのデータにする */
@@ -70,6 +77,7 @@ export function parseImport(source: string): Data {
   for (const [key, r] of Object.entries(clean.requests) as [string, { month: string; staffId: string }][]) {
     if (key !== `${r.month}_${r.staffId}`) fail(`requests.${key}`)
   }
+  for (const [key, v] of Object.entries(clean.versions) as [string, VersionDoc][]) if (key !== versionId(v.month, v.version)) fail(`versions.${key}`)
   return clean
 }
 

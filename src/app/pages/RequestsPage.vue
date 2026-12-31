@@ -2,8 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
-import { cycleRequest, REQUEST_LABEL, REQUEST_MARK } from '../../domain/requests.ts'
+import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, type RequestType } from '../../domain/requests.ts'
+import CopyText from '../components/CopyText.vue'
 import NumberField from '../components/NumberField.vue'
+import RequestPicker from '../components/RequestPicker.vue'
 import { session } from '../session.ts'
 import { byOrder, useData } from '../useData.ts'
 import { useOptimistic } from '../useOptimistic.ts'
@@ -39,16 +41,14 @@ const isOpen = computed(() => !!period.value?.deadline && period.value.deadline 
 const message = computed(() => period.value?.deadline
   ? `${monthLabel(month.value)}の希望（休み、当直・オンコールの免除など）を入力してください。\n締切: ${period.value.deadline.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })}\n${location.origin}/my-requests/${month.value}`
   : '')
-const copied = ref(false)
-watch(message, () => { copied.value = false })
-const copy = () => run(async () => { await navigator.clipboard.writeText(message.value); copied.value = true })
 
 // 希望の一覧
 const { values, save } = useOptimistic<RequestDoc['days']>(() => Object.fromEntries((requests.value ?? []).map((r) => [r.id, r.days])), error)
 const daysOf = (staffId: string) => values[`${month.value}_${staffId}`]
+const type = ref<RequestType>('off')
 const waiting = computed(() => active.value.filter((s) => !daysOf(s.id)))
 function tap(staffId: string, day: number) {
-  const id = `${month.value}_${staffId}`, data = { month: month.value, staffId, days: cycleRequest(daysOf(staffId) ?? {}, day) }
+  const id = `${month.value}_${staffId}`, data = { month: month.value, staffId, days: toggleRequest(daysOf(staffId) ?? {}, day, type.value) }
   void save(id, data.days, () => store.commit([{ type: 'set', collection: 'requests', id, data }]))
 }
 const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
@@ -72,16 +72,13 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
       </form>
       <div v-if="message" class="mt-3 border-t border-slate-200 pt-3">
         <p class="note mb-1">{{ isOpen ? '募集中です。次の案内をスタッフに送ってください。' : '締め切りました。以降の変更はこの画面で行えます。' }}</p>
-        <template v-if="isOpen">
-          <pre class="mb-2 whitespace-pre-wrap rounded bg-slate-50 p-2 font-sans text-sm" aria-label="案内文">{{ message }}</pre>
-          <button class="btn" @click="copy">{{ copied ? 'コピーしました' : '案内文をコピー' }}</button>
-        </template>
+        <CopyText v-if="isOpen" :text="message" />
       </div>
     </section>
 
     <section class="card" aria-label="希望の一覧">
-      <p class="note mb-1">欄をタップすると、なし →
-        <template v-for="(l, k) in REQUEST_LABEL" :key="k">{{ REQUEST_MARK[k] }} {{ l }} → </template>なし の順に変わります。変更は自動で保存されます。休み希望（×と△）の前日には、当直もオンコールも入りません。</p>
+      <RequestPicker v-model="type" class="mb-2" />
+      <p class="note mb-1">種類を選んでから、欄を押してください。もう一度押すと消えます。変更は自動で保存されます。休み希望（×と△）の前日には、当直もオンコールも入りません。</p>
       <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
       <div class="overflow-x-auto">
         <table class="border-collapse text-sm">

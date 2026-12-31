@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { dayOfWeek, holidaysOf, WEEKDAYS } from '../../domain/calendar.ts'
 import { isOff } from '../../domain/check.ts'
 import { cellLabel, shortNames } from '../../domain/label.ts'
@@ -16,7 +16,9 @@ const props = defineProps<{
   editable?: boolean
   locks?: Record<string, number[]>
   requests?: Record<string, Record<string, RequestType>>
-  /** 強調する日とスタッフ */
+  /** 変わった日（0始まり）。スタッフIDごと */
+  changed?: Record<string, number[]>
+  /** 強調する日とスタッフ。変わると、その欄が見える位置まで動かす */
   focus?: { day: number | null; staffIds: string[] } | null
 }>()
 const emit = defineEmits<{ cell: [staffId: string, day: number] }>()
@@ -32,18 +34,30 @@ const describe = (name: string, id: string, d: number) => {
   const c = props.rows[id]?.[d], q = props.requests?.[id]?.[d + 1]
   return `${name} ${d + 1}日: ${c ? cellLabel(c, short.value) : ''}${props.locks?.[id]?.includes(d) ? ' 固定' : ''}${q ? ` 希望: ${REQUEST_LABEL[q]}` : ''}`
 }
+const frame = useTemplateRef('frame')
+watch(() => props.focus, (f) => {
+  const box = frame.value
+  if (!f || !box) return
+  const row = Math.max(0, props.staff.findIndex((s) => f.staffIds.includes(s.id))), body = box.querySelector('tbody')!
+  const cell = body.rows[row]!.cells[(f.day ?? 0) + 1]!, name = body.rows[row]!.cells[0]!
+  box.scrollIntoView({ block: 'nearest' })
+  const at = cell.getBoundingClientRect(), view = box.getBoundingClientRect(), left = name.offsetWidth
+  box.scrollBy({
+    left: at.left - view.left - left - (view.width - left - at.width) / 2,
+    top: f.staffIds.length ? at.top - view.top - (view.height - at.height) / 2 : 0, behavior: 'smooth' })
+})
 const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
 </script>
 
 <template>
-  <div class="overflow-x-auto print:overflow-visible">
+  <div ref="frame" class="overflow-auto print:max-h-none print:overflow-visible" :class="{ 'max-h-[70vh]': editable }">
     <table class="schedule border-collapse text-xs">
       <thead>
         <tr>
-          <th class="sticky left-0 z-10 bg-white"></th>
-          <th v-for="(d, i) in days" :key="d.date" class="min-w-8 border border-slate-300 font-normal" :class="{ 'bg-slate-200': d.kind !== 'weekday' }" :title="holiday(d.date)">
+          <th class="sticky left-0 top-0 z-30 bg-white"></th>
+          <th v-for="(d, i) in days" :key="d.date" class="sticky top-0 z-20 min-w-8 border border-slate-300 font-normal" :class="d.kind === 'weekday' ? 'bg-white' : 'bg-slate-200'" :title="holiday(d.date)">
             {{ i + 1 }}<br />{{ WEEKDAYS[dayOfWeek(d.date)] }}</th>
-          <th class="px-1 font-normal">休</th><th class="px-1 font-normal">当直</th><th class="whitespace-nowrap px-1 font-normal">オンコール</th>
+          <th v-for="t in ['休', '当直', 'オンコール']" :key="t" class="sticky top-0 z-20 whitespace-nowrap bg-white px-1 font-normal">{{ t }}</th>
         </tr>
       </thead>
       <tbody>
@@ -55,6 +69,7 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
               :type="editable ? 'button' : undefined" :aria-label="editable ? describe(s.name, s.id, i) : undefined" @click="editable && emit('cell', s.id, i)">
               {{ rows[s.id]?.[i] ? cellLabel(rows[s.id]![i]!, short) : '' }}
               <span v-if="requests?.[s.id]?.[i + 1]" class="absolute right-0 top-0 text-[9px] leading-none text-red-700 print:hidden">{{ REQUEST_MARK[requests[s.id]![i + 1]!] }}</span>
+              <span v-if="changed?.[s.id]?.includes(i)" class="absolute right-0 top-0 rounded-bl bg-orange-600 px-px text-[9px] leading-none text-white print:hidden">変</span>
               <span v-if="locks?.[s.id]?.includes(i)" class="absolute bottom-0 left-0 text-[9px] leading-none print:hidden">🔒</span>
             </component>
           </td>

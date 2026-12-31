@@ -28,6 +28,7 @@ export default defineConfig({
   build: { license: { fileName: 'licenses.txt' } },
   test: {
     testTimeout: 60_000,
+    hookTimeout: 60_000,
     projects: [
       { extends: true, test: { name: 'unit', include: ['tests/*.test.ts'] } },
       { extends: true, test: { name: 'emulator', include: ['tests/emulator/*.test.ts'] } },
