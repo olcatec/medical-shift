@@ -389,7 +389,9 @@ try {
   assert.match(await readFile(await download.path(), 'utf8'), /"技士 花子",/)
   if (shots) {
     await staff.setViewportSize({ width: 390, height: 900 })
-    await staff.screenshot({ path: `${shots}/shifts.png` })
+    await own.getByRole('button', { name: /^20 / }).click()
+    await staff.getByText('カレンダーに入れる').click()
+    await staff.screenshot({ path: `${shots}/shifts.png`, fullPage: true })
     await staff.setViewportSize({ width: 1280, height: 720 })
   }
 
@@ -502,8 +504,10 @@ try {
     await staff.screenshot({ path: `${shots}/fail-staff.png` })
   }
   console.error('admin:', await admin.locator('body').innerText(), '\nstaff:', await staff.locator('body').innerText(), failures, '\noidc:', await oidc.locator('body').innerText())
-  throw e
+  console.error(e)
+  process.exitCode = 1
 } finally {
-  await browser.close()
-  await server.close()
+  // 画面のないEdgeは、閉じる処理が返らないことがある。結果はもう出ているので、待ちすぎない
+  await Promise.race([browser.close().then(() => server.close()), new Promise((r) => setTimeout(r, 10_000))])
+  process.exit()
 }

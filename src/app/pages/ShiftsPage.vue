@@ -83,12 +83,12 @@ const time = (d: Date) => d.toLocaleString('ja-JP', { dateStyle: 'short', timeSt
       <div class="grid grid-cols-7 gap-1 text-center">
         <span v-for="w in ['月', '火', '水', '木', '金', '土', '日']" :key="w" class="text-sm text-slate-600">{{ w }}</span>
         <span v-for="n in blanks" :key="`b${n}`"></span>
-        <button v-for="(d, i) in days" :key="d.date" type="button" class="relative flex min-h-16 cursor-pointer flex-col items-center rounded border p-0.5 pb-3 text-xs" :aria-pressed="picked === i" :aria-current="today === i ? 'date' : undefined"
+        <button v-for="(d, i) in days" :key="d.date" type="button" class="relative flex min-h-16 cursor-pointer flex-col items-center rounded border p-0.5 pb-4 text-xs" :aria-pressed="picked === i" :aria-current="today === i ? 'date' : undefined"
           :class="[mine[i]?.night ? 'bg-indigo-100' : mine[i] && isOff(mine[i]!) ? 'bg-slate-100 text-slate-600' : 'bg-white', picked === i ? 'border-teal-700 ring-2 ring-teal-700' : 'border-slate-200']" @click="picked = picked === i ? null : i">
-          <span v-if="me && changed[me]?.includes(i)" class="absolute right-0 top-0 rounded bg-orange-600 px-1 text-white">変</span>
-          <span v-if="wish(i)" class="absolute bottom-0 right-0.5 font-bold" :class="wish(i)!.met ? 'text-teal-800' : 'text-red-700'"><span aria-hidden="true">{{ wish(i)!.mark }}</span><span class="sr-only">{{ wish(i)!.label }}{{ wish(i)!.met ? '（希望どおり）' : '（希望どおりではありません）' }}</span></span>
           <div :class="{ 'rounded-full bg-teal-700 px-1.5 font-bold text-white': today === i, 'text-red-700': today !== i && (d.kind === 'sunday' || d.kind === 'holiday'), 'text-blue-700': today !== i && d.kind === 'saturday' }">{{ i + 1 }}<span v-if="today === i" class="sr-only">（今日）</span></div>
           <div v-for="l in mine[i] ? cellText(mine[i]!, schedule.sections) : []" :key="l" class="font-medium">{{ l }}</div>
+          <span v-if="me && changed[me]?.includes(i)" class="absolute bottom-0 left-0 rounded bg-orange-600 px-0.5 text-white">変</span>
+          <span v-if="wish(i)" class="absolute bottom-0 right-0.5 font-bold" :class="wish(i)!.met ? 'text-teal-800' : 'text-red-700'"><span aria-hidden="true">{{ wish(i)!.mark }}</span><span class="sr-only">{{ wish(i)!.label }}{{ wish(i)!.met ? '（希望どおり）' : '（希望どおりではありません）' }}</span></span>
         </button>
       </div>
       <div v-if="detail && picked !== null" class="mt-3 rounded bg-slate-50 p-3 text-sm" role="region" aria-label="選んだ日のメンバー">
