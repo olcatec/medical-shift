@@ -360,6 +360,13 @@ try {
     await staff.setViewportSize({ width: 1280, height: 720 })
   }
 
+  // 通知の合図だけが失敗しても、公開に失敗したようには見せない（バックアップから戻し、版の番号が重なったとき）
+  await getFirestore(firebase).doc(`facilities/${FID}/notices/published_${month}_3`).set({ type: 'published', month, version: 3, createdAt: new Date(), startedAt: new Date() })
+  await admin.getByRole('button', { name: '変更を公開' }).click()
+  await publish.getByRole('button', { name: '公開する' }).click()
+  await admin.getByText('保存は終わりましたが、スタッフに通知できませんでした').waitFor()
+  await admin.getByText('第3版を公開中です。').waitFor()
+
   // 変更の画面を開いたまま「戻る」を押しても、別の月に持ち越さない
   await admin.getByRole('button', { name: '次の月' }).click()
   await admin.getByRole('button', { name: '自動作成' }).waitFor()

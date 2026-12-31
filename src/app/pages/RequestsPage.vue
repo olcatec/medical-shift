@@ -6,7 +6,7 @@ import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, type RequestType } from '..
 import CopyText from '../components/CopyText.vue'
 import NumberField from '../components/NumberField.vue'
 import RequestPicker from '../components/RequestPicker.vue'
-import { hasNotify, session, useCloud } from '../session.ts'
+import { hasNotify, session, tellStaff } from '../session.ts'
 import { byOrder, useData } from '../useData.ts'
 import { useOptimistic } from '../useOptimistic.ts'
 import { useTask } from '../useTask.ts'
@@ -39,7 +39,7 @@ const savePeriod = () => run(async () => {
   const id = month.value, first = !period.value
   await store.commit([{ type: 'set', collection: 'periods', id,
     data: { deadline: local ? null : endOfDay(deadline.value), offTarget: offTarget.value } }])
-  if (first && hasNotify.value && notify.value) await useCloud().access.sendNotice(session.current!.facilityId!, 'opened', id)
+  if (first && hasNotify.value && notify.value) await tellStaff('opened', id)
 })
 const isOpen = computed(() => !!period.value?.deadline && period.value.deadline > new Date())
 

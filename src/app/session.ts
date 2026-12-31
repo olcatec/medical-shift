@@ -127,6 +127,15 @@ export async function selectFacility(m: Membership) {
     else fail(e)
   }
 }
+/** 保存のあとにスタッフへ知らせる。保存は済んでいるので、失敗しても保存の失敗とは区別して伝える */
+export async function tellStaff(type: 'published' | 'opened', month: string, version?: number) {
+  try {
+    await useCloud().access.sendNotice(session.current!.facilityId!, type, month, version)
+  } catch (e) {
+    console.error(e)
+    throw new Error('保存は終わりましたが、スタッフに通知できませんでした。案内文をコピーして知らせてください')
+  }
+}
 /** この端末に、前の人への通知が届かないようにしてからログアウトする */
 export async function logOut() {
   await disablePush().catch(console.error)

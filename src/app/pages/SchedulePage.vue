@@ -17,7 +17,7 @@ import ExportButtons from '../components/ExportButtons.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
 import VersionList from '../components/VersionList.vue'
-import { hasNotify, session, useCloud } from '../session.ts'
+import { hasNotify, session, tellStaff } from '../session.ts'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
@@ -147,7 +147,7 @@ const publish = (note: string, notify: boolean) => run(async () => {
   const { version, writes } = release(note), target = month.value
   await store.commit(writes)
   publishing.value = false
-  if (notify) await useCloud().access.sendNotice(session.current!.facilityId!, 'published', target, version)
+  if (notify) await tellStaff('published', target, version)
 })
 /** 施設で使っている連絡手段に貼り付ける案内。PC版にはスタッフが開く画面がないので出さない */
 const message = computed(() => {
