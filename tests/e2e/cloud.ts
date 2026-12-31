@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { calendarFeed } from '../../src/calendar/feed.ts'
 import { createCloudHandler } from '../../src/mcp/cloud.ts'
 import { openAs } from '../../src/mcp/openAs.ts'
 import { sendNotice } from '../../src/notify/send.ts'
@@ -88,7 +89,7 @@ const handle = createCloudHandler({
   solve: async () => { throw new Error('not used') },
 })
 for (const page of [admin, staff]) {
-  await page.route('**/config.json', (r) => r.fulfill({ json: { mcp: true, notify: { vapidKey: `B${'A'.repeat(86)}`, appId: '1:1:web:demo' } } }))
+  await page.route('**/config.json', (r) => r.fulfill({ json: { mcp: true, calendar: true, notify: { vapidKey: `B${'A'.repeat(86)}`, appId: '1:1:web:demo' } } }))
   await page.route('**/oauth/**', async (r) => {
     const q = r.request(), res = await handle(new Request(q.url(), { method: q.method(), headers: await q.allHeaders(), body: q.postData() }))
     await r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
@@ -318,6 +319,14 @@ try {
   assert.match(ics.suggestedFilename(), /\.ics$/)
   assert.match(await readFile(await ics.path(), 'utf8'), /^BEGIN:VCALENDAR\r\n[^]+SUMMARY:[^]+END:VCALENDAR\r\n$/)
 
+  // 登録用のURL。ログインしていない相手にも、本人の予定だけを返す
+  await staff.getByRole('button', { name: '登録用のURLを作る' }).click()
+  const feedUrl = await staff.getByLabel('登録用のURL').inputValue()
+  const feed = async (url = feedUrl) => (await calendarFeed(getFirestore(firebase), new URL(url).pathname, thisMonth()))
+  const calendarBefore = await feed()
+  assert.equal(calendarBefore.status, 200)
+  assert.match(calendarBefore.body, /SUMMARY:.*当直/)
+
   // 手直しは、改めて公開するまでスタッフに見えない
   const before = await own.innerText()
   await admin.getByRole('button', { name: /^技士 花子 20日:/ }).click()
@@ -341,6 +350,12 @@ try {
   await admin.getByText('第2版を公開中です。').waitFor()
   await deliver(FID, 'published')
   assert.match(pushed.at(-1)!.body, /あなたの予定が\d日変わりました/)
+  assert.notEqual((await feed()).body, calendarBefore.body)
+  staff.once('dialog', (d) => void d.accept())
+  await staff.getByRole('button', { name: 'URLを作り直す' }).click()
+  for (let i = 0; i < 50 && await staff.getByLabel('登録用のURL').inputValue() === feedUrl; i++) await staff.waitForTimeout(100)
+  assert.equal((await feed()).status, 404)
+  assert.equal((await feed(await staff.getByLabel('登録用のURL').inputValue())).status, 200)
 
   // チャットへの投稿先
   await admin.getByRole('link', { name: '通知', exact: true }).click()

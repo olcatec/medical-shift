@@ -7,7 +7,7 @@ import {
 import { fromFirestore } from './firestore.ts'
 import type { GrantDoc } from '../mcp/oauth.ts'
 import type { Hook } from '../notify/hooks.ts'
-import type { FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, NoticeDoc, OwnerInviteDoc, WithId } from './schema.ts'
+import type { CalendarDoc, FacilityDoc, InviteDoc, JoinRequestDoc, MemberDoc, NoticeDoc, OwnerInviteDoc, WithId } from './schema.ts'
 import type { OnError, Unsubscribe } from './store.ts'
 
 const INVITE_DAYS = 14
@@ -41,6 +41,18 @@ export function openAccess(db: Firestore) {
     },
     /** サーバーで消えるまでは一覧に残す。通信が切れているのに「取り消せた」と見せないため、トランザクションで消す */
     deleteGrant: (id: string) => runTransaction(db, async (t) => { t.delete(doc(db, 'mcpGrants', id)) }),
+
+    // カレンダーに登録するURL
+    watchCalendars(uid: string, fid: string, next: (tokens: string[]) => void, error: OnError): Unsubscribe {
+      return onSnapshot(query(collection(db, 'calendars'), where('uid', '==', uid)), (s) =>
+        next(s.docs.filter((d) => (d.data() as CalendarDoc).facilityId === fid).map((d) => d.id)), error)
+    },
+    /** 前のURLを消して、新しいURLを作る。サーバーで確定する前のURLを見せないよう、トランザクションで行う */
+    renewCalendar: (uid: string, fid: string, old: string[]) => runTransaction(db, async (t) => {
+      for (const token of old) t.delete(doc(db, 'calendars', token))
+      t.set(doc(collection(db, 'calendars')), { uid, facilityId: fid, createdAt: serverTimestamp() })
+    }),
+    deleteCalendars: (tokens: string[]) => runTransaction(db, async (t) => { for (const token of tokens) t.delete(doc(db, 'calendars', token)) }),
 
     // お知らせ
     saveDevice: (id: string, uid: string) => setDoc(doc(db, 'devices', id), { uid, updatedAt: serverTimestamp() }),

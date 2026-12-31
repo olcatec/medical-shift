@@ -81,6 +81,17 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // 予定をカレンダーに登録するURL。IDは推測できない長さで、URLの秘密の部分になる。読めるのは作った本人とサーバーだけ
+    match /calendars/{token} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && token.matches('[A-Za-z0-9]{20}')
+        && request.resource.data.keys().hasOnly(['uid', 'facilityId', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && isMember(request.resource.data.facilityId);
+    }
+
     // 自分が所属する病院の一覧
     match /{path=**}/members/{uid} {
       allow list: if signedIn() && resource.data.uid == request.auth.uid;

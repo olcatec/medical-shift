@@ -15,6 +15,8 @@ export interface AppConfig {
   mcp?: boolean
   /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */
   notify?: { vapidKey: string; appId: string }
+  /** シフトの変更が反映される、カレンダー登録用のURLを使えるようにする。反映のしかたも変わる（docs/calendar.md） */
+  calendar?: boolean
   /** 改変して公開する場合に、改変後のソースコードの場所を書く（AGPL-3.0の条件） */
   sourceUrl?: string
 }

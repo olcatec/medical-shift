@@ -67,6 +67,8 @@ export interface InviteDoc { facilityName: string; expiresAt: Date }
 export interface JoinRequestDoc { uid: string; name: string; email: string; inviteCode: string }
 /** お知らせを受け取る端末。IDは Firebase の登録番号。病院ではなく、使う人に結び付ける */
 export interface DeviceDoc { uid: string; updatedAt: Date }
+/** 予定をカレンダーに登録するURL。IDがURLの秘密の部分になる */
+export interface CalendarDoc { uid: string; facilityId: string; createdAt: Date }
 /** お知らせを送る合図。作るとサーバーが送り、結果を書き込む */
 export interface NoticeDoc {
   type: 'published' | 'opened' | 'remind' | 'test'

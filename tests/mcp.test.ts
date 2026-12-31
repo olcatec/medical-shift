@@ -161,12 +161,14 @@ describe('クラウド版の接続', () => {
     expect(made.hosting.headers).toEqual(base.hosting.headers)
     expect(base.functions).toBeUndefined()
     expect(withFunctions(base, ['notify']).hosting.rewrites).toEqual(base.hosting.rewrites)
+    expect(withFunctions(base, ['calendar']).hosting.rewrites).toEqual([{ source: '/calendar/**', function: { functionId: 'calendar', region: 'asia-northeast1' } }, ...base.hosting.rewrites])
   })
   it('設定で有効にした関数だけを反映する', () => {
     const notify = { vapidKey: 'B'.repeat(87), appId: '1:123:web:abc' }
     expect(onlyOf(functionsOf({}))).toBe('firestore,hosting')
     expect(onlyOf(functionsOf({ mcp: true }))).toBe('functions:medical-shift:mcp,firestore,hosting')
     expect(functionsOf({ mcp: true, notify })).toEqual(['mcp', 'notify', 'notifyDeadline'])
+    expect(functionsOf({ calendar: true })).toEqual(['calendar'])
     for (const bad of [{ ...notify, vapidKey: '' }, { ...notify, vapidKey: 'https://example.com' }, { vapidKey: notify.vapidKey }]) expect(() => functionsOf({ notify: bad })).toThrow('正しくありません')
   })
   it('接続口が使うライブラリの版は、本体とそろえる', () => {
