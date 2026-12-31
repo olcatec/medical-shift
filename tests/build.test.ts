@@ -2,7 +2,7 @@ import loadHighs from 'highs'
 import { describe, expect, it } from 'vitest'
 import { buildProblem, carryFrom, normalizeRow, planOf, rowsOf, type Source } from '../src/domain/build.ts'
 import { check } from '../src/domain/check.ts'
-import { cellLabel, describeIssue, groupIssues, shortNames, toCsv } from '../src/domain/label.ts'
+import { cellLabel, describeIssue, groupIssues, issueKinds, shortNames, toCsv } from '../src/domain/label.ts'
 import { applyPreset, defaultSettings } from '../src/domain/setup.ts'
 import type { Cell } from '../src/domain/types.ts'
 import { solve } from '../src/solver/solve.ts'
@@ -105,6 +105,18 @@ describe('表示', () => {
     const off = (id: string, amount: number) => ({ severity: 'warn' as const, code: 'off-count' as const, day: null, staffIds: [id], amount })
     const groups = groupIssues([off('s0', -1), off('s1', -2), off('s2', -1), off('s3', -2), off('s4', -2), off('s5', -2)])
     expect(groups.map((i) => describeIssue(i, p))).toEqual(['S0さん、S2さんの公休が1日少ないです', '4名の公休が2日少ないです'])
+  })
+  it('同じ種類の指摘を、短い名前と数にまとめる', () => {
+    const p = buildProblem(source())
+    const kinds = issueKinds(groupIssues(check(p, planOf(p, {}))), p)
+    const weekdays = p.days.filter((d) => p.sections.find((k) => k.name === '透析')!.demand[d.kind].need > 0).length
+    expect(kinds.map((k) => `${k.label} ${k.count}`)).toEqual(expect.arrayContaining([`当直不足 ${p.days.length}日`, `透析不足 ${weekdays}日`]))
+    expect(kinds.flatMap((k) => k.issues)).toHaveLength(groupIssues(check(p, planOf(p, {}))).length)
+    expect(new Set(kinds.map((k) => k.label)).size).toBe(kinds.length)
+    const issue = { severity: 'warn' as const, day: 0, amount: 1 }
+    expect(issueKinds([{ ...issue, code: 'off-wish', staffIds: ['s0'] }, { ...issue, code: 'no-night', staffIds: ['s0'] },
+      { ...issue, code: 'off-count', day: null, staffIds: ['s0', 's1'], amount: -1 }, { ...issue, code: 'off-count', day: null, staffIds: ['s2'], amount: 1 }], p)
+      .map((k) => `${k.label} ${k.count}`)).toEqual(['希望がかなわない 2件', '公休が少ない 2名', '公休が多い 1名'])
   })
   it('警告を日本語で説明する', () => {
     const p = buildProblem(source())

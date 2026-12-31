@@ -168,16 +168,21 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: /^透析/ }).click()
   await page.getByRole('dialog').getByText('違反: 5日 技士 二郎さんは透析を担当しない設定です').waitFor()
   await click('決定')
-  await click('違反: 5日 技士 二郎さんは透析を担当しない設定です')
+  // 指摘は種類ごとにまとまり、押すと内訳が開いて表の欄が目立つ
+  await click(/^違反:\s*担当しない部門\s*1件$/)
+  await page.getByRole('list', { name: '担当しない部門の内訳' }).getByRole('button', { name: '5日 技士 二郎さんは透析を担当しない設定です' }).click()
   await click('作り直す')
   await page.getByText('技士 二郎さんは、固定された部門を担当しない設定です').waitFor()
+  await click('ほかの操作')
   await click(/^固定をすべて外す/)
+  await click('ほかの操作')
   await page.getByRole('button', { name: /^固定をすべて外す/ }).waitFor({ state: 'detached' })
+  await click('ほかの操作')
   await click('作り直す')
   await page.getByText('作成しました').waitFor({ timeout: 60_000 })
   // 責任者を登録していないので、その違反だけが出る
-  await page.getByText(/^違反: 心カテの責任者が登録されていません/).waitFor()
-  assert.equal(await page.getByText(/^違反: (?!.*責任者)/).count(), 0)
+  await page.getByRole('button', { name: /^違反:\s*心カテの責任者が未登録$/ }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /^違反:(?!.*責任者)/ }).count(), 0)
 
   // AIとの接続。許可するまでは使えず、許可すると開いている画面にも反映される
   const connect = async (command: string, args: string[], mode: 'auto' | 'legacy') => {
@@ -232,9 +237,11 @@ try {
   // PDF
   const pdf = path.join(dir, 'out.pdf')
   await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }) }, pdf)
+  await click('ほかの操作')
   await click('PDF')
-  await page.waitForFunction(() => !(document.evaluate('//button[text()="PDF"]', document, null, 9).singleNodeValue as HTMLButtonElement).disabled)
-  assert.equal((await readFile(pdf)).subarray(0, 5).toString(), '%PDF-')
+  let head = ''
+  for (let i = 0; i < 150 && !head; i++) { await page.waitForTimeout(100); head = (await readFile(pdf).catch(() => Buffer.alloc(0))).subarray(0, 5).toString() }
+  assert.equal(head, '%PDF-')
 
   // 同梱ソフトウェアのライセンスを読める
   const [licenses] = await Promise.all([app.waitForEvent('window'), page.getByRole('link', { name: '使用しているソフトウェア' }).click()])

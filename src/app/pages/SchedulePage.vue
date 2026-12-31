@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { Check, ChevronLeft, ChevronRight, Download, Ellipsis, FileText, History, LockOpen, MessageSquareText, Printer, RefreshCw, Send, TriangleAlert, Undo2, WandSparkles } from '@lucide/vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DraftDoc, VersionDoc } from '../../data/schema.ts'
 import { buildProblem, planOf, rowsOf, type Rows } from '../../domain/build.ts'
@@ -7,18 +8,21 @@ import { addMonths, monthLabel, thisMonth } from '../../domain/calendar.ts'
 import { check, onCallNeed, type Issue } from '../../domain/check.ts'
 import { findConflicts } from '../../domain/conflicts.ts'
 import { swapped, withCell } from '../../domain/edit.ts'
-import { describeConflict, describeIssue, groupIssues } from '../../domain/label.ts'
+import { describeConflict, groupIssues, issueKinds, issueText } from '../../domain/label.ts'
 import type { Cell, Plan } from '../../domain/types.ts'
 import { diffShifts, lastPublished, publishWrites, snapshotOf } from '../../domain/versions.ts'
 import { useAutoSchedule } from '../autoSchedule.ts'
+import AppDialog from '../components/AppDialog.vue'
 import CellDialog from '../components/CellDialog.vue'
 import CopyText from '../components/CopyText.vue'
-import ExportButtons from '../components/ExportButtons.vue'
+import HelpTip from '../components/HelpTip.vue'
+import PopMenu from '../components/PopMenu.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
 import VersionList from '../components/VersionList.vue'
 import { hasNotify, session, tellStaff } from '../session.ts'
 import { useData } from '../useData.ts'
+import { useExport } from '../useExport.ts'
 import { useTask } from '../useTask.ts'
 
 const props = defineProps<{ month?: string }>()
@@ -61,12 +65,23 @@ const rank = (i: Issue) => (i.severity === 'error' ? -1 : ORDER.includes(i.code)
 const issues = computed(() => groupIssues(plan.value ? check(problem.value!, plan.value) : [])
   .sort((a, b) => rank(a) - rank(b) || (a.day ?? -1) - (b.day ?? -1)))
 const errors = computed(() => issues.value.filter((i) => i.severity === 'error').length)
-const focus = shallowRef<Issue | null>(null)
-const showAll = ref(false)
+const kinds = computed(() => (problem.value ? issueKinds(issues.value, problem.value) : []))
+/** 内訳を開いている種類と、その中で選んだ1件。どちらも表で強調する */
+const opened = ref<string | null>(null)
+const picked = shallowRef<Issue | null>(null)
+const kind = computed(() => kinds.value.find((k) => k.label === opened.value))
+const focus = computed(() => (picked.value ? [picked.value] : kind.value?.issues ?? []))
+const table = useTemplateRef('table')
+async function look(label: string | null, issue: Issue | null = null) {
+  opened.value = label
+  picked.value = issue
+  await nextTick()
+  if (focus.value[0]) table.value?.reveal(focus.value[0])
+}
 const notice = ref('')
 const conflicts = ref<string[]>([])
 const editing = ref<{ staffId: string; day: number } | null>(null)
-watch(month, () => { editing.value = null; publishing.value = false; focus.value = null; notice.value = ''; conflicts.value = []; showAll.value = false; auto.cancel() })
+watch(month, () => { editing.value = null; publishing.value = false; panel.value = null; void look(null); notice.value = ''; conflicts.value = []; auto.cancel() })
 
 const saveDraft = (rows: Rows, locks: DraftDoc['locks']) =>
   store.commit([{ type: 'set', collection: 'drafts', id: month.value, data: { rows, locks, updatedAt: new Date() } }])
@@ -80,7 +95,7 @@ const create = () => run(async () => {
 async function createDraft() {
   const p = problem.value!, target = month.value
   notice.value = ''
-  focus.value = null
+  void look(null)
   conflicts.value = findConflicts(p).map((c) => describeConflict(c, p))
   if (conflicts.value.length) return
   if (p.staff.length === 0) throw new Error('スタッフを登録してください')
@@ -93,8 +108,8 @@ async function createDraft() {
   if (draft.value?.updatedAt.getTime() !== started) throw new Error('作成している間に下書きが変更されたため、結果を保存しませんでした。もう一度作成してください')
   await saveDraft(rowsOf(p, result.plan), locks)
   const broken = check(p, result.plan).filter((i) => i.severity === 'error').length
-  notice.value = broken ? `作成しましたが、必ず守る条件を満たせない点が${broken}件あります。下の「確認が必要な点」を見てください`
-    : result.status === 'optimal' ? '作成しました' : '時間内に見つかった最も良い案です。もう一度作成すると改善することがあります'
+  notice.value = broken ? `作成しましたが、必ず守る条件の違反が${broken}件あります`
+    : result.status === 'optimal' ? '作成しました' : '作成しました。作り直すと、さらに良くなることがあります'
 }
 
 // 手直し
@@ -111,6 +126,8 @@ function applySwap(other: string) {
   savePlan(swapped(problem.value!, plan.value!, staffId, other, day), [staffId, other], day, true)
 }
 function savePlan(next: Plan, staffIds: string[], day: number, locked: boolean) {
+  notice.value = ''
+  picked.value = null
   const locks = { ...draft.value!.locks }
   for (const id of staffIds) {
     const others = (locks[id] ?? []).filter((d) => d !== day)
@@ -120,6 +137,11 @@ function savePlan(next: Plan, staffIds: string[], day: number, locked: boolean) 
 }
 const lockCount = computed(() => problem.value?.locks.filter((l) => isLocked(l.staffId, l.day)).length ?? 0)
 const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予定はそのまま残ります。')) void run(() => saveDraft(rows.value, {})) }
+
+// 「⋯」から開く枠
+const panel = ref<'versions' | 'message' | null>(null)
+const { busy: exporting, error: exportError, csv, print, pdf } = useExport(() => ({
+  month: month.value, days: problem.value!.days, staff: problem.value!.staff, sections: problem.value!.sections, rows: rows.value }))
 
 // 公開
 const snapshot = computed(() => snapshotOf(rows.value, problem.value?.staff ?? [], problem.value?.sections ?? []))
@@ -147,6 +169,7 @@ const publish = (note: string, notify: boolean) => run(async () => {
   const { version, writes } = release(note), target = month.value
   await store.commit(writes)
   publishing.value = false
+  notice.value = ''
   if (notify) await tellStaff('published', target, version)
 })
 /** 施設で使っている連絡手段に貼り付ける案内。PC版にはスタッフが開く画面がないので出さない */
@@ -184,52 +207,77 @@ const footer = computed(() => {
 </script>
 
 <template>
-  <div class="mb-4 flex flex-wrap items-center gap-3 print:hidden">
-    <h1 class="text-xl font-bold">シフト作成</h1>
-    <button class="btn" aria-label="前の月" @click="go(-1)">‹</button>
-    <span class="font-bold">{{ monthLabel(month) }}</span>
-    <button class="btn" aria-label="次の月" @click="go(1)">›</button>
+  <div class="mb-3 flex flex-wrap items-center gap-2 print:hidden">
+    <button class="btn px-2" aria-label="前の月" @click="go(-1)"><ChevronLeft class="size-4.5" /></button>
+    <h1 class="text-xl font-bold"><span class="sr-only">シフト作成 </span>{{ monthLabel(month) }}</h1>
+    <button class="btn px-2" aria-label="次の月" @click="go(1)"><ChevronRight class="size-4.5" /></button>
+    <template v-if="!loading && problem">
+      <span v-if="published" class="badge badge-ok">{{ published.version ? `第${published.version}版 ` : '' }}公開中</span>
+      <span v-else-if="draft" class="badge">未公開</span>
+      <span v-if="published && changed" class="badge badge-warn">未公開の変更あり</span>
+      <div class="ml-auto flex flex-wrap items-center gap-2" role="group" aria-label="操作">
+        <template v-if="auto.seconds.value !== null">
+          <span class="text-sm" role="status">作成中… {{ auto.seconds.value }}秒<span class="text-slate-600">（30名で約30秒）</span></span>
+          <button class="btn" @click="auto.cancel()">中止</button>
+        </template>
+        <template v-else-if="draft">
+          <button class="btn" :disabled="busy" @click="create"><RefreshCw class="size-4" />作り直す</button>
+          <button class="btn-primary" :disabled="busy || (!!published && !changed)" @click="publishing = true"><Send class="size-4" />{{ published ? '変更を公開' : '公開する' }}</button>
+        </template>
+        <PopMenu v-if="auto.seconds.value === null && (draft || published || versions!.length)" label="ほかの操作" button-class="btn px-2" panel-class="right-0 top-full mt-1 w-60 p-2">
+          <template #button><Ellipsis class="size-4.5" /></template>
+          <button v-if="message && !changed" type="button" class="menu-item" @click="panel = 'message'"><MessageSquareText class="size-4.5" />スタッフへの案内文</button>
+          <button v-if="versions!.length" type="button" class="menu-item" @click="panel = 'versions'"><History class="size-4.5" />公開した版（{{ versions!.length }}）</button>
+          <button v-if="lockCount" type="button" class="menu-item" :disabled="busy" @click="unlockAll"><LockOpen class="size-4.5" />固定をすべて外す（{{ lockCount }}件）</button>
+          <template v-if="plan">
+            <button type="button" class="menu-item" @click="csv"><Download class="size-4.5" />CSV</button>
+            <button type="button" class="menu-item" @click="print"><Printer class="size-4.5" />印刷</button>
+            <button v-if="pdf" type="button" class="menu-item" :disabled="exporting" @click="pdf"><FileText class="size-4.5" />PDF</button>
+          </template>
+          <button v-if="published" type="button" class="menu-item text-red-700" :disabled="busy" @click="unpublish"><Undo2 class="size-4.5" />公開を取り消す</button>
+        </PopMenu>
+      </div>
+    </template>
   </div>
-  <p v-if="loadError || error" class="error mb-2" role="alert">{{ loadError || error }}</p>
+  <p v-if="loadError || error || exportError" class="error mb-2" role="alert">{{ loadError || error || exportError }}</p>
   <p v-if="loading" class="note">読み込み中…</p>
   <p v-else-if="!problem">先に<RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>をしてください。</p>
   <template v-else>
-    <section class="card mb-4 print:hidden" aria-label="操作">
-      <div class="flex flex-wrap items-center gap-2">
-        <template v-if="auto.seconds.value !== null">
-          <span role="status">作成中… {{ auto.seconds.value }}秒</span>
-          <button class="btn" @click="auto.cancel()">中止</button>
-          <span class="note">30名で30秒ほどかかります。古いPCではさらにかかります。</span>
-        </template>
-        <template v-else>
-          <button class="btn-primary" :disabled="busy" @click="create">{{ draft ? '作り直す' : '自動作成' }}</button>
-          <button v-if="!draft" class="btn" :disabled="busy" @click="run(() => saveDraft({}, {}))">空の表から手で作る</button>
-          <template v-else>
-            <button class="btn" :disabled="busy || (!!published && !changed)" @click="publishing = true">{{ published ? '変更を公開' : '公開する' }}</button>
-            <button v-if="published" class="btn" :disabled="busy" @click="unpublish">公開を取り消す</button>
-            <button v-if="lockCount" class="btn" :disabled="busy" @click="unlockAll">固定をすべて外す（{{ lockCount }}件）</button>
-            <ExportButtons :month="month" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows" />
-          </template>
-        </template>
-      </div>
-      <p class="note mt-2">
-        <template v-if="published">{{ published.version ? `第${published.version}版を` : '' }}公開中です。{{ changed ? '公開後に変更があります。スタッフにはまだ見えません。' : '' }}</template>
-        <template v-else-if="draft">まだ公開していません。</template>
-        <template v-if="!previous"> 前月のシフトがないため、月初の連勤と当直明けは考慮していません。</template>
-        <span v-if="notice" role="status"> {{ notice }}</span>
-      </p>
-      <details v-if="message && !changed" class="mt-3 text-sm"><summary class="cursor-pointer">スタッフに送る案内文</summary><div class="mt-2"><CopyText :text="message" /></div></details>
-      <div v-if="conflicts.length" class="mt-3 rounded bg-red-50 p-3 text-sm" role="alert">
-        <p class="font-bold">次の点が矛盾しているため、作成できません。</p>
-        <ul class="list-disc pl-5"><li v-for="c in conflicts" :key="c">{{ c }}</li></ul>
-      </div>
+    <p v-if="notice" class="mb-3 text-sm print:hidden" role="status">{{ notice }}</p>
+    <div v-if="conflicts.length" class="mb-3 rounded-lg bg-red-50 p-3 text-sm print:hidden" role="alert">
+      <p class="font-bold">次の点が矛盾しているため、作成できません。</p>
+      <ul class="list-disc pl-5"><li v-for="c in conflicts" :key="c">{{ c }}</li></ul>
+    </div>
+
+    <section v-if="!draft && !creating" class="card flex flex-col items-center gap-3 py-10 print:hidden" aria-label="シフトを作る">
+      <button class="btn-primary px-6 py-2.5 text-base" :disabled="busy" @click="create"><WandSparkles class="size-5" />自動作成</button>
+      <button class="btn" :disabled="busy" @click="run(() => saveDraft({}, {}))">空の表から手で作る</button>
+      <p v-if="!previous" class="note flex items-center gap-1"><span class="badge">前月のシフトなし</span><HelpTip about="前月のシフトなし">月初の連続勤務と当直明けは、考えに入れずに作ります。</HelpTip></p>
     </section>
 
     <template v-if="plan">
+      <section class="mb-3 print:hidden" aria-label="確認が必要な点">
+        <div class="flex items-center gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:py-1 md:flex-wrap">
+          <span v-if="!kinds.length" class="badge badge-ok py-1"><Check class="size-4" />不足や違反はありません</span>
+          <button v-for="k in kinds" :key="k.label" type="button" class="chip" :class="{ 'chip-error': k.severity === 'error' }" :aria-expanded="opened === k.label" @click="look(opened === k.label ? null : k.label)">
+            <template v-if="k.severity === 'error'"><TriangleAlert class="size-4" /><span class="sr-only">違反: </span></template>{{ k.label }}<b v-if="k.count">{{ k.count }}</b></button>
+        </div>
+        <ul v-if="kind" class="mt-2 flex max-h-40 flex-wrap gap-x-1 gap-y-0.5 overflow-y-auto rounded-lg bg-white p-2 text-sm" :aria-label="`${kind.label}の内訳`">
+          <li v-for="(i, n) in kind.issues" :key="n" :class="{ 'w-full': i.staffIds.length || i.day === null || kind.issues.length === 1 }">
+            <button type="button" class="cursor-pointer rounded px-2 py-1 text-left hover:bg-slate-100 pointer-coarse:min-h-11" :class="{ 'bg-slate-200 font-bold': picked === i }" :aria-pressed="picked === i" :aria-label="issueText(i, problem)"
+              @click="look(kind.label, picked === i ? null : i)">{{ i.staffIds.length || i.day === null || kind.issues.length === 1 ? issueText(i, problem) : `${i.day + 1}日${i.amount > 1 ? `（${i.amount}名）` : ''}` }}</button>
+          </li>
+        </ul>
+      </section>
+
       <h1 class="hidden text-lg font-bold print:block">{{ monthLabel(month) }} シフト</h1>
       <section class="card mb-4 p-2 print:border-0 print:p-0" aria-label="シフト表">
-        <p class="note mb-2 print:hidden">{{ creating ? '作成が終わるまで変更できません。' : '欄を押すと変更できます。' }}右上の印は本人の希望、🔒は固定した予定です。</p>
-        <ScheduleTable :editable="!creating" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows"
+        <div class="flex items-center gap-1 text-sm text-slate-600 print:hidden">
+          <span>{{ creating ? '作成が終わるまで変更できません' : '欄を押して変更' }}</span>
+          <HelpTip about="表の印">右上の印は本人の希望です。○は勤務、×は休み必須、△はできれば休み、免は当直・オンコールの免除。左下の錠は固定した予定で、作り直しても変わりません。</HelpTip>
+          <template v-if="!previous"><span class="badge ml-auto">前月のシフトなし</span><HelpTip about="前月のシフトなし" end>月初の連続勤務と当直明けは、考えに入れていません。</HelpTip></template>
+        </div>
+        <ScheduleTable ref="table" :editable="!creating" :days="problem.days" :staff="problem.staff" :sections="problem.sections" :rows="rows"
           :locks="draft!.locks" :requests="requestDays" :focus="focus" @cell="(staffId, day) => { editing = { staffId, day } }">
           <template #footer>
             <tfoot class="print:hidden">
@@ -241,22 +289,10 @@ const footer = computed(() => {
           </template>
         </ScheduleTable>
       </section>
-
-      <section class="card print:hidden" aria-label="確認が必要な点">
-        <h2 class="mb-2 font-bold">確認が必要な点（{{ issues.length }}件）</h2>
-        <p v-if="issues.length === 0" class="note">ありません。</p>
-        <ul class="text-sm">
-          <li v-for="(i, n) in showAll ? issues : issues.slice(0, 20)" :key="n">
-            <button class="cursor-pointer py-1 text-left hover:underline" :class="{ 'font-bold text-red-700': i.severity === 'error', underline: focus === i }" @click="focus = focus === i ? null : i">
-              {{ i.severity === 'error' ? '違反: ' : '' }}{{ i.code === 'section-switch' ? `${i.day! + 1}日の週 ` : i.day !== null ? `${i.day + 1}日 ` : '' }}{{ describeIssue(i, problem) }}</button>
-          </li>
-        </ul>
-        <button v-if="issues.length > 20" class="btn mt-2" @click="showAll = !showAll">{{ showAll ? '一部だけ表示' : 'すべて表示' }}</button>
-      </section>
     </template>
 
-    <VersionList v-if="versions!.length" :key="month" class="mt-4" :versions="versions!" :days="problem.days" :draft="plan ? snapshot : null" :current="published?.version ?? null" :busy="busy || creating" @restore="restore" />
-
+    <VersionList v-if="panel === 'versions'" :versions="versions!" :days="problem.days" :draft="plan ? snapshot : null" :current="published?.version ?? null" :busy="busy || creating" @restore="restore" @close="panel = null" />
+    <AppDialog v-if="panel === 'message' && message" title="スタッフへの案内文" @close="panel = null"><CopyText :text="message" /></AppDialog>
     <PublishDialog v-if="publishing && plan" :errors="errors" :version="nextVersion" :changed="changedNames" :can-notify="hasNotify" :busy="busy" @publish="publish" @close="publishing = false" />
     <CellDialog v-if="editing && editingStaff && plan" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :plan="plan" :staff="editingStaff" :day="editing.day" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @swap="applySwap" @close="editing = null" />
   </template>
