@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { CalendarDays, CalendarHeart, Clock, Plus, Send } from '@lucide/vue'
 import { onUnmounted, ref, shallowRef } from 'vue'
 import type { NoticeDoc, WithId } from '../../data/schema.ts'
 import { monthLabel } from '../../domain/calendar.ts'
 import { HOOK_LABEL, hookKind, MAX_HOOKS, type Hook } from '../../notify/hooks.ts'
+import HelpTip from '../components/HelpTip.vue'
 import { hasNotify, isAdmin, session, useCloud } from '../session.ts'
 import { describeError, useTask } from '../useTask.ts'
 
@@ -39,26 +41,26 @@ const title = (n: NoticeDoc) => n.type === 'test' ? 'テスト' : `${monthLabel(
   <div v-else class="flex max-w-3xl flex-col gap-4">
     <section class="card text-sm" aria-label="知らせる内容">
       <h2 class="mb-2 text-base font-bold">知らせる内容</h2>
-      <ul class="list-disc pl-5">
-        <li>シフトを公開したとき。2回目からは、予定が変わった人だけに知らせます（公開のときに選べます）。</li>
-        <li>希望の募集を始めたとき（始めるときに選べます）。</li>
-        <li>希望の締切の前日の10時。まだ出していない人だけに知らせます（自動）。</li>
+      <ul class="flex flex-col gap-2">
+        <li class="flex items-center gap-2"><CalendarDays class="size-4.5 shrink-0 text-teal-800" />シフトの公開と変更<HelpTip about="シフトの通知">公開のときに、知らせるかどうかを選べます。2回目からは、予定が変わった人だけに知らせます。</HelpTip></li>
+        <li class="flex items-center gap-2"><CalendarHeart class="size-4.5 shrink-0 text-teal-800" />希望の募集<HelpTip about="募集の通知">募集を始めるときに、知らせるかどうかを選べます。</HelpTip></li>
+        <li class="flex items-center gap-2"><Clock class="size-4.5 shrink-0 text-teal-800" />希望の締切の前日10時<span class="badge">自動</span><HelpTip about="締切の通知">まだ出していない人だけに知らせます。</HelpTip></li>
       </ul>
-      <p class="note mt-2">スタッフの端末には、本人がホームの画面で「通知を受け取る」を押すと届きます。氏名や希望の中身は送りません。</p>
+      <p class="note mt-3 flex items-center">ホームで「通知を受け取る」を押した端末に届きます<HelpTip about="届く内容" end>氏名や希望の中身は送りません。</HelpTip></p>
     </section>
 
     <section v-if="isAdmin && hooks" class="card" aria-label="チャットへの投稿">
-      <h2 class="mb-2 font-bold">チャットへの投稿</h2>
-      <p class="note mb-3">Slack、Google Chat、Microsoft Teamsで作った投稿用のURLを登録すると、同じ内容を投稿します。<a href="https://github.com/olcatec/medical-shift/blob/main/docs/notify.md" target="_blank" rel="noreferrer" class="underline">URLの作り方</a></p>
+      <h2 class="font-bold">チャットへの投稿</h2>
+      <p class="note mb-3">Slack・Google Chat・Microsoft Teams　<a href="https://github.com/olcatec/medical-shift/blob/main/docs/notify.md" target="_blank" rel="noreferrer" class="underline">URLの作り方</a></p>
       <ul v-if="hooks.length" class="mb-3 text-sm">
         <li v-for="h in hooks" :key="h.id" class="flex items-center gap-3 border-b border-slate-100 py-1.5"><span class="grow">{{ name(h) }}</span>
           <button class="btn" :disabled="busy" :aria-label="`${name(h)}を外す`" @click="remove(h)">外す</button></li>
       </ul>
       <form v-if="hooks.length < MAX_HOOKS" class="flex flex-wrap gap-2" @submit.prevent="add">
         <input v-model="url" class="input min-w-0 grow" type="url" required autocomplete="off" aria-label="投稿用のURL" placeholder="https://hooks.slack.com/services/…" />
-        <button class="btn-primary" :disabled="busy">追加</button>
+        <button class="btn-primary" :disabled="busy"><Plus class="size-4" />追加</button>
       </form>
-      <button v-if="hooks.length" class="btn mt-3" :disabled="busy" @click="run(() => access.sendNotice(fid, 'test'))">試しに投稿する</button>
+      <button v-if="hooks.length" class="btn mt-3" :disabled="busy" @click="run(() => access.sendNotice(fid, 'test'))"><Send class="size-4" />試しに投稿する</button>
     </section>
 
     <section class="card" aria-label="送った記録">

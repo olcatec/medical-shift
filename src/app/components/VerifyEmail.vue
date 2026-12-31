@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check, Mail } from '@lucide/vue'
 import { sendEmailVerification } from 'firebase/auth'
 import { ref } from 'vue'
 import { session } from '../session.ts'
@@ -20,13 +21,15 @@ const recheck = () => run(async () => {
 </script>
 
 <template>
-  <div class="text-sm">
-    <p class="mb-2">{{ reason }} {{ session.user!.email }} に届いた確認メールのリンクを開いてから、「確認しました」を押してください。</p>
-    <div class="flex gap-2">
-      <button type="button" class="btn-primary" :disabled="busy" @click="recheck">確認しました</button>
-      <button type="button" class="btn" :disabled="busy" @click="send">確認メールを再送</button>
-    </div>
-    <p v-if="sent" class="note mt-2" role="status">送信しました</p>
-    <p v-if="error" class="error mt-2" role="alert">{{ error }}</p>
+  <div class="flex flex-col gap-3 text-sm">
+    <p>{{ reason }}</p>
+    <ol class="steps">
+      <li><span class="min-w-0 break-words"><b>{{ session.user!.email }}</b> に届いたメールのリンクを開く</span></li>
+      <li><div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-primary" :disabled="busy" @click="recheck"><Check class="size-4" />確認しました</button>
+        <button type="button" class="btn" :disabled="busy" @click="send"><Mail class="size-4" />確認メールを再送</button></div></li>
+    </ol>
+    <p v-if="sent" class="note" role="status">送信しました</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>

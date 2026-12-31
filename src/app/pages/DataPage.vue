@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { Download, TriangleAlert } from '@lucide/vue'
 import { computed, ref, shallowRef } from 'vue'
 import { serialize, type Data } from '../../data/local.ts'
 import { parseImport, summarize } from '../../data/transfer.ts'
 import BackupList from '../components/BackupList.vue'
+import HelpTip from '../components/HelpTip.vue'
 import { desktop } from '../desktop.ts'
 import { download } from '../download.ts'
 import { session, useCloud } from '../session.ts'
@@ -65,28 +67,26 @@ const STATUS = { idle: 'まだ確認していません', checking: '確認して
     <template v-if="unlinked"><br />{{ unlinked }}名のメンバーは、対応するスタッフが見つかりません。<RouterLink to="/members" class="underline">メンバーと招待</RouterLink>で選び直してください。</template></p>
   <div class="flex flex-col gap-4">
     <section class="card" aria-label="書き出し">
-      <h2 class="mb-2 font-bold">書き出し</h2>
-      <p class="note mb-3">スタッフ、設定、休暇希望、シフトを1つのファイルに保存します。バックアップや、PC版とWeb版の間の引っ越しに使えます。{{ session.mode === 'cloud' ? 'ログインのアカウントと権限は含みません。' : '' }}<br />
-        氏名などの個人情報が入ります。{{ pc ? 'PCの故障に備えて、月に1回は別の場所にも保存してください。' : '保管する場所に注意してください。' }}</p>
-      <button class="btn-primary" :disabled="busy" @click="exportFile">ファイルに保存</button>
+      <h2 class="font-bold">書き出し <HelpTip about="書き出し">スタッフ、設定、休暇希望、シフトを1つのファイルに保存します。バックアップや、PC版とWeb版の間の引っ越しに使えます。{{ session.mode === 'cloud' ? 'ログインのアカウントと権限は含みません。' : '' }}</HelpTip></h2>
+      <p class="mb-3 flex items-center gap-1.5 text-sm text-amber-900"><TriangleAlert class="size-4 shrink-0" />個人情報が入ります。{{ pc ? '故障に備えて、月に1回はPCの外にも保存してください' : '保管する場所に注意してください' }}</p>
+      <button class="btn-primary" :disabled="busy" @click="exportFile"><Download class="size-4" />ファイルに保存</button>
     </section>
 
     <section class="card" aria-label="読み込み">
-      <h2 class="mb-2 font-bold">読み込み</h2>
-      <p class="note mb-3">書き出したファイルの内容で、今のデータをすべて置き換えます。</p>
-      <input type="file" accept=".json,application/json" aria-label="読み込むファイル" class="text-sm" :disabled="busy" @change="pick" />
+      <h2 class="font-bold">読み込み</h2>
+      <p class="mb-3 flex items-center gap-1.5 text-sm text-amber-900"><TriangleAlert class="size-4 shrink-0" />今のデータをすべて置き換えます</p>
+      <input type="file" accept=".json,application/json" aria-label="読み込むファイル" class="max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-slate-300 file:bg-white file:px-3 file:py-1.5" :disabled="busy" @change="pick" />
       <div v-if="picked && summary" class="mt-3 rounded bg-amber-50 p-3 text-sm">
         <p class="font-bold">{{ picked.name }}</p>
         <p class="my-2">スタッフ{{ summary.staff }}名、部門{{ summary.sections }}、休暇希望{{ summary.requests }}か月分、作成中のシフト{{ summary.drafts }}か月分、公開したシフト{{ summary.schedules }}か月分</p>
-        <p class="mb-3">今のデータはすべて消え、この内容に置き換わります。{{ pc || session.demo ? '' : '今の内容は、先にファイルとしてダウンロードします。' }}</p>
+        <p class="mb-3">今のデータはすべて消えます。{{ pc || session.demo ? '' : '先に、今の内容をダウンロードします。' }}</p>
         <button class="btn-primary mr-2" :disabled="busy" @click="replace">置き換える</button>
         <button class="btn" :disabled="busy" @click="picked = null">やめる</button>
       </div>
     </section>
 
     <section v-if="pc" class="card" aria-label="自動バックアップ">
-      <h2 class="mb-2 font-bold">自動バックアップ</h2>
-      <p class="note mb-2">1日1回、このPCの中に残します（30日分）。</p>
+      <h2 class="mb-2 font-bold">自動バックアップ <span class="badge ml-1 font-normal">1日1回・30日分</span></h2>
       <BackupList :key="notice" />
     </section>
 
@@ -101,8 +101,7 @@ const STATUS = { idle: 'まだ確認していません', checking: '確認して
         <p v-if="updating.error.value" class="error mb-2" role="alert">{{ updating.error.value }}</p>
         <button v-if="update.state.status === 'ready'" class="btn-primary" :disabled="updating.busy.value" @click="updating.run(installUpdate)">更新して開き直す</button>
         <button v-else class="btn" :disabled="updating.busy.value || ['checking', 'downloading'].includes(update.state.status)" @click="updating.run(checkUpdate)">今すぐ確認</button>
-        <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" :checked="update.auto" @change="toggleAuto" />新しい版を自動で確認する</label>
-        <p class="note mt-1">確認のときに、シフトや職員の情報は送りません。</p>
+        <div class="mt-3 flex items-center text-sm"><label class="flex items-center gap-2"><input type="checkbox" :checked="update.auto" @change="toggleAuto" />新しい版を自動で確認する</label><HelpTip about="自動の確認">確認のときに、シフトや職員の情報は送りません。</HelpTip></div>
       </template>
     </section>
   </div>

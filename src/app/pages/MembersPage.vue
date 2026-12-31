@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { Check, Copy, Plus, TriangleAlert } from '@lucide/vue'
 import { computed, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import type { InviteDoc, JoinRequestDoc, MemberDoc, Role, StaffDoc, WithId } from '../../data/schema.ts'
+import HelpTip from '../components/HelpTip.vue'
 import { session, useCloud } from '../session.ts'
 import { describeError, useTask } from '../useTask.ts'
 
@@ -63,10 +65,10 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
   <p v-if="error" class="error mb-2" role="alert">{{ error }}</p>
 
   <section v-if="requests.length && members && staff" class="card mb-4" aria-label="参加申請">
-    <h2 class="mb-2 font-bold">参加申請</h2>
-    <p class="note mb-2">氏名は、申請した人が自分で入力したものです。メールアドレスなどで本人か確かめてから承認してください。</p>
+    <h2 class="font-bold">参加申請</h2>
+    <p class="flex items-center text-sm text-amber-900"><TriangleAlert class="mr-1.5 size-4 shrink-0" />本人か確かめてから承認してください<HelpTip about="本人の確認">氏名は、申請した人が自分で入力したものです。メールアドレスなどで確かめてください。</HelpTip></p>
     <div v-for="r in requests" :key="r.uid" class="flex flex-wrap items-center gap-2 py-2">
-      <span class="min-w-48 flex-1">{{ r.name }}<span v-if="r.email" class="note ml-2">{{ r.email }}</span><span v-else class="ml-2 text-sm text-red-700">メールアドレスなし。本人に直接確かめてください</span></span>
+      <span class="min-w-48 flex-1">{{ r.name }}<span v-if="r.email" class="note ml-2">{{ r.email }}</span><span v-else class="ml-2 text-sm text-red-700">メールなし。本人に直接確認</span></span>
       <select class="input" aria-label="権限" :value="choice(r).role" @change="pick(r, { role: value($event) as Role })">
         <option v-for="(label, role) in ROLES" :key="role" :value="role">{{ label }}</option>
       </select>
@@ -76,25 +78,24 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
         <option v-for="s in selectable(null)" :key="s.id" :value="s.id">{{ s.name }}</option>
         <option value="">シフトに入らない</option>
       </select>
-      <button class="btn-primary" :disabled="busy || choice(r).staff === ASK" @click="approve(r)">承認</button>
+      <button class="btn-primary" :disabled="busy || choice(r).staff === ASK" @click="approve(r)"><Check class="size-4" />承認</button>
       <button class="btn" :disabled="busy" @click="run(() => access.reject(fid, r.uid))">却下</button>
     </div>
   </section>
 
   <section class="card mb-4" aria-label="招待リンク">
-    <h2 class="mb-2 font-bold">招待リンク</h2>
-    <p class="note mb-2">リンクを開いた人が参加を申請し、ここで承認すると参加できます。1つのリンクを全員に送れます。</p>
+    <h2 class="mb-2 font-bold">招待リンク <HelpTip about="招待">リンクを開いた人が参加を申請し、ここで承認すると参加できます。1つのリンクを全員に送れます。</HelpTip></h2>
     <div v-for="i in invites" :key="i.id" class="mb-2 flex flex-wrap items-center gap-2">
       <input class="input min-w-48 flex-1 text-sm" readonly :value="url(i.id)" aria-label="招待リンク" />
       <span class="note">{{ i.expiresAt < new Date() ? '期限切れ' : `${i.expiresAt.toLocaleDateString('ja-JP')} まで` }}</span>
-      <button class="btn" @click="copy(i.id)">{{ copied === i.id ? 'コピーしました' : 'コピー' }}</button>
+      <button class="btn" @click="copy(i.id)"><component :is="copied === i.id ? Check : Copy" class="size-4" />{{ copied === i.id ? 'コピーしました' : 'コピー' }}</button>
       <button class="btn" :disabled="busy" @click="run(() => access.deleteInvite(fid, i.id))">取り消す</button>
     </div>
-    <button class="btn-primary" :disabled="busy" @click="invite">招待リンクを作成</button>
+    <button class="btn-primary" :disabled="busy" @click="invite"><Plus class="size-4" />招待リンクを作成</button>
   </section>
 
   <section class="card" aria-label="メンバー">
-    <h2 class="mb-2 font-bold">メンバー</h2>
+    <h2 class="mb-2 font-bold">メンバー <HelpTip about="権限">管理者がいなくなるのを防ぐため、自分の権限は変更できません。</HelpTip></h2>
     <div v-for="m in members" :key="m.uid" class="flex flex-wrap items-center gap-2 py-2">
       <span class="min-w-48 flex-1">{{ m.name || m.email }}<span v-if="m.name" class="note ml-2">{{ m.email }}</span></span>
       <select class="input" aria-label="権限" :value="m.role" :disabled="busy || m.uid === session.user?.uid" @change="update(m, { role: value($event) as Role })">
@@ -107,6 +108,5 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
       </select>
       <button class="btn" :disabled="busy || m.uid === session.user?.uid" @click="remove(m)">外す</button>
     </div>
-    <p class="note mt-2">自分の権限は変更できません。管理者がいなくなるのを防ぐためです。</p>
   </section>
 </template>

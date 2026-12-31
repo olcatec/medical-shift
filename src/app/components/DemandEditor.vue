@@ -30,5 +30,5 @@ const set = (id: string, kind: DayKind, need: number) => {
       </tbody>
     </table>
   </div>
-  <p class="note mt-2">人数が1名以上の部門には、そのうち1人を必ず責任者にします。</p>
+  <p class="note mt-2">1名以上の部門には、責任者を必ず1人置きます</p>
 </template>

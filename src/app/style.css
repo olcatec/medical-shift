@@ -18,6 +18,10 @@
   .row-link { @apply relative flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3; }
   a.row-link { @apply hover:border-teal-700; }
   .row-link-next { @apply border-teal-700 bg-teal-50; }
+  .progress { @apply h-2 w-32 appearance-none overflow-hidden rounded-full border-0 bg-slate-200; }
+  .progress::-webkit-progress-bar { @apply bg-slate-200; }
+  .progress::-webkit-progress-value { @apply bg-teal-700; }
+  .progress::-moz-progress-bar { @apply bg-teal-700; }
   /* 番号の付いた手順 */
   .steps { @apply flex list-none flex-col gap-2 text-sm; counter-reset: step; }
   .steps > li { @apply flex items-center gap-3 rounded-lg bg-slate-50 p-3; counter-increment: step; }

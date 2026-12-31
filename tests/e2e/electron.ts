@@ -27,7 +27,7 @@ try {
   await page.getByRole('link', { name: '初期設定を始める' }).click()
   await click('総合病院')
   await asked('担当する部門はどれですか')
-  await click('✓ 人工心肺')
+  await click('人工心肺')
   await page.getByLabel('ほかの部門の名前').fill('高気圧酸素')
   await click('追加')
   await click('次へ')

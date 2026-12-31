@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
 import { hasOnCall } from '../../domain/setup.ts'
@@ -49,7 +50,7 @@ async function add() {
       <h2 class="mb-2 font-bold">名簿 <HelpTip about="休止">「休止にする」と、シフト作成の対象から外れます。終わった月と今月のシフトは残ります。</HelpTip></h2>
       <form class="mb-3 flex gap-2" @submit.prevent="add">
         <input v-model.trim="name" class="input" placeholder="氏名" aria-label="追加するスタッフの氏名" required maxlength="100" />
-        <button class="btn-primary" :disabled="busy">追加</button>
+        <button class="btn-primary" :disabled="busy"><Plus class="size-4" />追加</button>
       </form>
       <details class="mb-3"><summary class="cursor-pointer text-sm">まとめて追加</summary><StaffBulkAdd :staff="staff" /></details>
       <ul class="divide-y divide-slate-100">
