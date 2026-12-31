@@ -195,7 +195,7 @@ try {
   await request.getByRole('button', { name: '承認' }).click()
   await staff.getByText('参加しました').waitFor()
   await staff.getByRole('button', { name: '開く' }).click()
-  await staff.getByText('現在、募集中の月はありません').waitFor()
+  await staff.getByRole('heading', { name: 'テスト病院' }).waitFor()
   assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['ホーム', 'シフト表', '自分の希望'])
 
   // 通知を受け取る
@@ -207,7 +207,8 @@ try {
   // 募集を始めると、スタッフの画面に出る
   await admin.getByRole('link', { name: '休暇希望' }).click()
   await admin.getByRole('button', { name: '募集を始める' }).click()
-  assert.match(await admin.getByLabel('案内文').innerText(), new RegExp(`/my-requests/${month}`))
+  assert.match(await admin.getByLabel('案内文', { exact: true }).innerText(), new RegExp(`/my-requests/${month}`))
+  await admin.getByRole('dialog').getByRole('button', { name: '閉じる' }).click()
   await deliver(FID, 'opened')
   assert.deepEqual(pushed.map((p) => [p.fid, p.path]), [[phone, `/my-requests/${month}`]])
   // 受け取ったものを、通知として表示する
@@ -255,14 +256,15 @@ try {
   await admin.getByLabel('5日の休み希望 1名').waitFor()
   await admin.getByLabel('12日の休み希望 0名').waitFor()
   await admin.getByRole('link', { name: 'ホーム' }).click()
-  await admin.getByText(/募集中（締切 .+）。未提出 1名（技士 太郎）/).waitFor()
-  await admin.getByText('まだ作っていません').waitFor()
+  await admin.getByText(/まで・未提出 1名（技士 太郎）/).waitFor()
+  await admin.getByText('未作成').waitFor()
   if (shots) await admin.screenshot({ path: `${shots}/home-planner.png`, fullPage: true })
   await admin.getByRole('link', { name: '休暇希望', exact: true }).click()
   await staff.getByRole('link', { name: 'ホーム' }).click()
   await staff.getByText('提出済み（3日）').waitFor()
   await staff.goto(`${URL_}/my-requests/${month}`)
   if (shots) {
+    await staff.getByText('提出済みです').waitFor()
     await staff.setViewportSize({ width: 390, height: 800 })
     await staff.screenshot({ path: `${shots}/my-requests.png`, fullPage: true })
     await admin.screenshot({ path: `${shots}/requests.png`, fullPage: true })
@@ -314,12 +316,13 @@ try {
   await own.getByText('当直', { exact: true }).first().waitFor()
 
   // 希望どおりになったかと、日付を押したときのメンバー
-  await own.getByText(/3日のうち\d日が希望どおりです/).waitFor()
+  await own.getByText(/希望どおり \d\/3日/).waitFor()
   await own.getByRole('button', { name: /^7 / }).click()
   await staff.getByRole('region', { name: '選んだ日のメンバー' }).getByText(/技士 (花子|太郎)/).first().waitFor()
   await own.getByRole('button', { name: /^7 / }).click()
   // カレンダーに取り込むファイル
-  await staff.getByText('カレンダーに入れる').click()
+  await staff.getByRole('button', { name: 'カレンダーに入れる' }).click()
+  await staff.getByText('この月だけをファイルで取り込む').click()
   const [ics] = await Promise.all([staff.waitForEvent('download'), staff.getByRole('button', { name: /の予定をファイルに保存/ }).click()])
   assert.match(ics.suggestedFilename(), /\.ics$/)
   assert.match(await readFile(await ics.path(), 'utf8'), /^BEGIN:VCALENDAR\r\n[^]+SUMMARY:[^]+END:VCALENDAR\r\n$/)
@@ -361,6 +364,14 @@ try {
   for (let i = 0; i < 50 && await staff.getByLabel('登録用のURL').inputValue() === feedUrl; i++) await staff.waitForTimeout(100)
   assert.equal((await feed()).status, 404)
   assert.equal((await feed(await staff.getByLabel('登録用のURL').inputValue())).status, 200)
+  await staff.getByRole('button', { name: 'iPhone' }).click()
+  await staff.getByText('照会カレンダーを追加').waitFor()
+  if (shots) {
+    await staff.setViewportSize({ width: 390, height: 900 })
+    await staff.screenshot({ path: `${shots}/calendar.png` })
+    await staff.setViewportSize({ width: 1280, height: 720 })
+  }
+  await staff.getByRole('dialog').getByRole('button', { name: '閉じる' }).click()
 
   // チャットへの投稿先
   await openSettings(admin, '通知')
@@ -384,7 +395,7 @@ try {
   await log.getByText(/^(19|20)日: .+ → /).first().waitFor()
   await own.getByText('変', { exact: true }).first().waitFor()
   await staff.getByRole('link', { name: 'ホーム' }).click()
-  await staff.getByText(/あなたの予定が\d日変わっています/).waitFor()
+  await staff.getByText(/自分の予定が\d日変更/).waitFor()
   // スマホでは、メニューが下に出る。残りは「その他」を押すと開き、Escキーで閉じる
   await staff.setViewportSize({ width: 390, height: 900 })
   assert.deepEqual(await staff.getByRole('navigation').getByRole('link').allInnerTexts(), ['ホーム', 'シフト', '希望'])
@@ -416,12 +427,12 @@ try {
   await admin.getByRole('button', { name: /^技士 花子 24日:/ }).click()
   await dialog.getByText('本人の希望: なし').waitFor()
   await dialog.getByRole('button', { name: '閉じる' }).click()
+  await staff.getByRole('button', { name: 'ほかの操作' }).click()
   const [download] = await Promise.all([staff.waitForEvent('download'), staff.getByRole('button', { name: 'CSV' }).click()])
   assert.match(await readFile(await download.path(), 'utf8'), /"技士 花子",/)
   if (shots) {
     await staff.setViewportSize({ width: 390, height: 900 })
     await own.getByRole('button', { name: /^20 / }).click()
-    await staff.getByText('カレンダーに入れる').click()
     await staff.screenshot({ path: `${shots}/shifts.png`, fullPage: true })
     await staff.setViewportSize({ width: 1280, height: 720 })
   }

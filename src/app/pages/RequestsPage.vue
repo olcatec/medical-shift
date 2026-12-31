@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { MessageSquareText } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dayOfWeek, daysOfMonth, holidaysOf, monthLabel, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
 import { REQUEST_LABEL, REQUEST_MARK, toggleRequest, wantsOff, type RequestType } from '../../domain/requests.ts'
+import AppDialog from '../components/AppDialog.vue'
 import CopyText from '../components/CopyText.vue'
+import HelpTip from '../components/HelpTip.vue'
+import MonthNav from '../components/MonthNav.vue'
 import NumberField from '../components/NumberField.vue'
 import RequestPicker from '../components/RequestPicker.vue'
 import { hasNotify, session, tellStaff } from '../session.ts'
@@ -35,10 +39,13 @@ watch([month, period], ([, p]) => {
   offTarget.value = p?.offTarget ?? days.value.filter((d) => d.kind !== 'weekday').length
 }, { immediate: true })
 const notify = ref(true)
+/** 募集を始めると開く。スタッフに送ってもらうため */
+const showMessage = ref(false)
 const savePeriod = () => run(async () => {
   const id = month.value, first = !period.value
   await store.commit([{ type: 'set', collection: 'periods', id,
     data: { deadline: local ? null : endOfDay(deadline.value), offTarget: offTarget.value } }])
+  showMessage.value = first && !local
   if (first && hasNotify.value && notify.value) await tellStaff('opened', id)
 })
 const isOpen = computed(() => !!period.value?.deadline && period.value.deadline > new Date())
@@ -62,11 +69,10 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
 </script>
 
 <template>
-  <div class="mb-4 flex items-center gap-3">
-    <h1 class="text-xl font-bold">休暇希望</h1>
-    <button class="btn" aria-label="前の月" @click="month = addMonths(month, -1)">‹</button>
-    <span class="font-bold">{{ monthLabel(month) }}</span>
-    <button class="btn" aria-label="次の月" @click="month = addMonths(month, 1)">›</button>
+  <div class="mb-3 flex flex-wrap items-center gap-2">
+    <MonthNav title="休暇希望" :month="month" @go="(n) => { month = addMonths(month, n) }" />
+    <span v-if="message" class="badge" :class="{ 'badge-ok': isOpen }">{{ isOpen ? '募集中' : '締め切りました' }}</span>
+    <button v-if="isOpen" type="button" class="btn ml-auto" @click="showMessage = true"><MessageSquareText class="size-4" />スタッフへの案内文</button>
   </div>
   <p v-if="loadError || error" class="error mb-2" role="alert">{{ loadError || error }}</p>
   <p v-if="!staff || !requests || period === undefined" class="note">読み込み中…</p>
@@ -78,15 +84,11 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
         <label v-if="hasNotify && !period" class="flex items-center gap-2"><input v-model="notify" type="checkbox" class="size-5" />スタッフに通知する</label>
         <button class="btn-primary" :disabled="busy">{{ period ? '変更を保存' : local ? '保存' : '募集を始める' }}</button>
       </form>
-      <div v-if="message" class="mt-3 border-t border-slate-200 pt-3">
-        <p class="note mb-1">{{ isOpen ? '募集中です。次の案内をスタッフに送ってください。' : '締め切りました。以降の変更はこの画面で行えます。' }}</p>
-        <CopyText v-if="isOpen" :text="message" />
-      </div>
     </section>
 
     <section class="card" aria-label="希望の一覧">
       <RequestPicker v-model="type" class="mb-2" />
-      <p class="note mb-1">種類を選んでから、欄を押してください。もう一度押すと消えます。変更は自動で保存されます。休み希望（×と△）の前日には、当直もオンコールも入りません。</p>
+      <p class="note flex items-center">種類を選んで、欄を押す（自動で保存）<HelpTip about="希望の入れ方">もう一度押すと消えます。休み希望（×と△）の前日には、当直もオンコールも入りません。</HelpTip></p>
       <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
       <div class="overflow-x-auto">
         <table class="border-collapse text-sm">
@@ -116,5 +118,6 @@ const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
         </table>
       </div>
     </section>
+    <AppDialog v-if="showMessage && isOpen" title="スタッフへの案内文" @close="showMessage = false"><CopyText :text="message" /></AppDialog>
   </template>
 </template>

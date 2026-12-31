@@ -75,7 +75,7 @@ addEventListener('beforeunload', (e) => { if (session.pending > 0) e.preventDefa
           <RouterView :key="session.current.facilityId ?? (session.demo ? 'demo' : 'local')" />
         </template>
       </main>
-      <footer class="px-4 pb-4 text-center text-xs text-slate-500 print:hidden">medical-shift（AGPL-3.0）・<a :href="sourceUrl" target="_blank" rel="noreferrer" class="underline">ソースコード</a>・<a href="/licenses.txt" target="_blank" class="underline">使用しているソフトウェア</a></footer>
+      <footer class="px-4 pb-4 text-center text-xs text-slate-500 print:hidden">medical-shift（AGPL-3.0）・<a :href="sourceUrl" target="_blank" rel="noreferrer" class="underline">ソースコード</a>・<a href="/licenses.txt" target="_blank" class="underline">ライセンス</a></footer>
     </div>
   </div>
 </template>

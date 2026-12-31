@@ -244,7 +244,7 @@ try {
   assert.equal(head, '%PDF-')
 
   // 同梱ソフトウェアのライセンスを読める
-  const [licenses] = await Promise.all([app.waitForEvent('window'), page.getByRole('link', { name: '使用しているソフトウェア' }).click()])
+  const [licenses] = await Promise.all([app.waitForEvent('window'), page.getByRole('link', { name: 'ライセンス' }).click()])
   await licenses.getByText('HiGHS / highs-js').waitFor()
   await licenses.close()
 
