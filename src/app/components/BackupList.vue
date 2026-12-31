@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Undo2 } from '@lucide/vue'
 import { ref } from 'vue'
 import { desktop, type Backup } from '../desktop.ts'
 import { useTask } from '../useTask.ts'
@@ -22,7 +23,7 @@ const restore = (b: Backup) => {
   <ul class="max-h-72 divide-y divide-slate-100 overflow-y-auto">
     <li v-for="b in backups" :key="b.name" class="flex flex-wrap items-center gap-3 py-2 text-sm">
       <span class="min-w-48">{{ at(b) }}</span><span class="note flex-1">{{ KIND[b.kind] }}</span>
-      <button v-if="b.kind !== 'broken'" class="btn" :disabled="busy" @click="restore(b)">この時点に戻す</button>
+      <button v-if="b.kind !== 'broken'" class="btn" :disabled="busy" @click="restore(b)"><Undo2 class="size-4" />この時点に戻す</button>
     </li>
   </ul>
 </template>

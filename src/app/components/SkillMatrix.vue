@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { TriangleAlert } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { SkillDoc, StaffDoc, WithId } from '../../data/schema.ts'
 import { KINDS, LEVEL_LABEL } from '../../domain/setup.ts'
 import type { Level, Section } from '../../domain/types.ts'
 import { session } from '../session.ts'
 import { useOptimistic } from '../useOptimistic.ts'
+import HelpTip from './HelpTip.vue'
 
 const props = defineProps<{ staff: WithId<StaffDoc>[]; skills: WithId<SkillDoc>[]; sections: Section[]; hasNight: boolean; hasOnCall: boolean }>()
 const COLORS = ['bg-white text-slate-400', 'bg-amber-100', 'bg-teal-100', 'bg-teal-700 text-white']
@@ -28,13 +30,14 @@ const noLead = computed(() => props.sections.filter((k) => KINDS.some((d) => k.d
 
 <template>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <p class="note mb-2">欄をタップすると {{ LEVEL_LABEL.join(' → ') }} の順に変わります。変更は自動で保存されます。</p>
-  <ul class="note mb-2 list-disc pl-5">
-    <li><b>3 責任者</b>: 部門が動いている日は、必ず1人置きます。休みや当直明けがあるため、1部門に2〜3人いると組みやすくなります。</li>
-    <li><b>2 単独可</b>: 1人で業務ができます。当直にいる夜は、その部門のオンコールが不要になります。</li>
-    <li><b>1 見習い</b>: 必要人数には数えず、責任者がいる日にだけ置きます。</li>
-  </ul>
-  <p v-if="noLead.length" class="mb-2 rounded bg-amber-50 p-2 text-sm" role="status">責任者がまだいない部門: {{ noLead.map((k) => k.name).join('、') }}</p>
+  <div class="note mb-2 flex items-center">欄を押すたびに変わります（自動で保存）
+    <HelpTip about="習熟度"><ul class="flex flex-col gap-2">
+      <li><b>3 責任者</b>: 部門が動いている日は、必ず1人置きます。1部門に2〜3人いると組みやすくなります。</li>
+      <li><b>2 単独可</b>: 1人で業務ができます。当直にいる夜は、その部門のオンコールが不要になります。</li>
+      <li><b>1 見習い</b>: 必要人数には数えず、責任者がいる日にだけ置きます。</li>
+      <li><b>オンコールに入る</b>: 単独可と責任者の部門だけを担当します。</li>
+      <li><b>同じ部門を続ける</b>: 同じ週は、できるだけ同じ部門を担当します。</li></ul></HelpTip></div>
+  <p v-if="noLead.length" class="mb-2 flex items-center gap-1.5 rounded-lg bg-amber-50 p-2 text-sm" role="status"><TriangleAlert class="size-4 shrink-0" />責任者がまだいない部門: {{ noLead.map((k) => k.name).join('、') }}</p>
   <div class="overflow-x-auto">
     <table class="text-sm">
       <thead>
@@ -42,8 +45,8 @@ const noLead = computed(() => props.sections.filter((k) => KINDS.some((d) => k.d
           <th class="sticky left-0 bg-white"></th>
           <th v-for="k in sections" :key="k.id" class="whitespace-nowrap px-1 py-1 font-medium">{{ k.name }}</th>
           <th v-if="hasNight" class="whitespace-nowrap px-2 font-medium">当直に入る</th>
-          <th v-if="hasOnCall" class="whitespace-nowrap px-2 font-medium" title="単独可と責任者の部門だけを担当します">オンコールに入る</th>
-          <th class="whitespace-nowrap px-2 font-medium" title="同じ週は、できるだけ同じ部門を担当します">同じ部門を続ける</th>
+          <th v-if="hasOnCall" class="whitespace-nowrap px-2 font-medium">オンコールに入る</th>
+          <th class="whitespace-nowrap px-2 font-medium">同じ部門を続ける</th>
         </tr>
       </thead>
       <tbody>

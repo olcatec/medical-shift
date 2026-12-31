@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Bot, TriangleAlert } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { isPlanner, session } from '../session.ts'
 import { useTask } from '../useTask.ts'
@@ -25,7 +26,7 @@ const decide = (allow: boolean) => run(async () => {
 
 <template>
   <section class="card mx-auto mt-4 flex max-w-lg flex-col gap-3">
-    <h1 class="title">AIとの接続</h1>
+    <h1 class="flex items-center gap-2 text-xl font-bold"><Bot class="size-6 text-teal-800" />AIとの接続</h1>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="request">
       <p><strong>{{ request.clientHost }}</strong> が、{{ session.current!.facility.name }}のシフトに、あなたとして接続しようとしています。</p>
@@ -39,7 +40,8 @@ const decide = (allow: boolean) => run(async () => {
           <template v-if="isPlanner"><li>スタッフの一覧、習熟度、全員の希望を見る</li><li>スタッフの希望を代わりに入れる</li><li>シフトの下書きを作り、直す（公開はできません）</li></template>
         </ul>
       </div>
-      <p class="rounded bg-slate-50 p-3 text-sm">AIに尋ねた内容に応じて、氏名やシフトなどがAIサービスへ送られます。施設の決まりに従って使ってください。接続は「AIとの接続」の画面でいつでも取り消せます。</p>
+      <p class="flex items-start gap-1.5 text-sm text-amber-900"><TriangleAlert class="mt-0.5 size-4 shrink-0" />氏名やシフトなどが、このAIサービスへ送られます。施設の決まりに従って使ってください</p>
+      <p class="note">後から「AIとの接続」の画面で取り消せます</p>
       <div class="flex gap-2"><button class="btn-primary" :disabled="busy" @click="decide(true)">許可する</button><button class="btn" :disabled="busy" @click="decide(false)">許可しない</button></div>
     </template>
     <p v-else-if="busy" class="note">読み込み中…</p>

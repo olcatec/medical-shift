@@ -35,19 +35,29 @@ const path = computed(() => pathOf(draft.value))
 const done = computed(() => (step.value ? path.value.slice(0, path.value.indexOf(step.value)) : path.value))
 const isKind = (s: StepId): s is DayKind => s in KIND_LABEL
 const QUESTION: Record<StepId, string> = {
-  facility: 'はじめまして。シフト作成に必要なことを順番にお聞きします。途中でやめても、続きから再開できます。\nまず、施設のタイプを教えてください。部門と人数の目安を用意します。',
-  sections: '臨床工学技士が担当する部門はどれですか？ 不要なものは外してください。',
-  weekday: '平日は、各部門に何名必要ですか？ 1人で業務ができる人の人数で、見習いの人は数えません。うち1人は、必ず責任者にします。',
+  facility: 'まず、施設のタイプを教えてください。',
+  sections: '担当する部門はどれですか？',
+  weekday: '平日は、各部門に何名必要ですか？',
   saturday: '土曜日はどうですか？', sunday: '日曜日はどうですか？', holiday: '祝日はどうですか？',
   night: '当直（泊まり勤務）は毎日何名ですか？',
   nightDay: '平日に当直へ入る人は、その日の日中も勤務しますか？',
-  nightGap: '同じ人の次の当直は、最短で何日後ですか？ 例えば「3日後」なら、1日の次は4日以降になります。',
-  nightSkills: '当直の中に、特定の業務ができる人が必要ですか？ 不要なら0のままで進んでください。',
-  onCall: 'オンコール（自宅待機）はありますか？ 必要な部門だけ人数を入れてください。当直者が対応できる夜は置かない、という設定もできます。',
-  consecutive: '連続勤務は何日までにしますか？ 当直明けの日も1日と数えます。',
-  offCut: '人手が足りない月は、公休を1人あたり何日まで減らしてよいですか？ それでも足りない分は、人員不足としてお知らせします。',
+  nightGap: '同じ人の次の当直は、最短で何日後ですか？',
+  nightSkills: '当直の中に、特定の業務ができる人が必要ですか？',
+  onCall: 'オンコール（自宅待機）はありますか？',
+  consecutive: '連続勤務は何日までにしますか？',
+  offCut: '人手が足りない月は、公休を1人あたり何日まで減らしてよいですか？',
   staff: 'スタッフの氏名を教えてください。',
-  skills: '最後に、各スタッフの部門ごとの習熟度を、責任者・単独可・見習いの3段階で教えてください。担当しない部門はそのままで構いません。',
+  skills: '最後に、習熟度を教えてください。',
+}
+/** 答えるときにだけ添える補足 */
+const HINT: Partial<Record<StepId, string>> = {
+  facility: '部門と人数の目安を用意します。途中でやめても、続きから再開できます',
+  weekday: '1人で業務ができる人の人数です。見習いは数えません',
+  nightGap: '「3日後」なら、1日の次は4日以降になります',
+  nightSkills: '不要なら0のまま進んでください',
+  consecutive: '当直明けの日も1日と数えます',
+  offCut: 'それでも足りない分は、人員不足としてお知らせします',
+  skills: '担当しない部門はそのままで構いません',
 }
 const problem = computed(() => {
   if (step.value === 'sections' && draft.value.sections.length === 0) return '部門を1つ以上選んでください'
@@ -87,7 +97,10 @@ async function finishStaff() {
 </script>
 
 <template>
-  <h1 class="title">初期設定</h1>
+  <div class="mb-4 flex items-center gap-3">
+    <h1 class="text-xl font-bold">初期設定</h1>
+    <template v-if="loaded && step"><progress class="progress" :value="done.length + 1" :max="path.length" aria-label="進み具合"></progress><span class="note">{{ done.length + 1 }} / {{ path.length }}</span></template>
+  </div>
   <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
   <p v-if="!loaded || !staff || !skills" class="note">読み込み中…</p>
   <div v-else class="flex flex-col gap-4" aria-live="polite">
@@ -100,7 +113,7 @@ async function finishStaff() {
     </template>
 
     <template v-if="step">
-      <p class="bubble-ask">{{ QUESTION[step] }}</p>
+      <p class="bubble-ask">{{ QUESTION[step] }}<span v-if="HINT[step]" class="mt-1 block text-sm text-slate-600">{{ HINT[step] }}</span></p>
       <section class="card" aria-label="回答">
         <div v-if="step === 'facility'" class="flex flex-wrap gap-2">
           <button v-for="(p, id) in PRESETS" :key="id" class="btn" :disabled="busy" @click="choosePreset(String(id))">{{ p.label }}</button>
@@ -151,7 +164,7 @@ async function finishStaff() {
       </section>
     </template>
     <template v-else>
-      <p class="bubble-ask">設定が終わりました。あとからいつでも変更できます。</p>
+      <p class="bubble-ask">設定が終わりました。後から変更できます。</p>
       <div class="flex flex-wrap gap-2">
         <RouterLink v-if="draft.night.need > 1" to="/affinities" class="btn">相性を設定する</RouterLink>
         <RouterLink to="/requests" class="btn-primary">休暇希望へ進む</RouterLink>

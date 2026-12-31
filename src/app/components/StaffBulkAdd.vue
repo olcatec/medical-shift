@@ -26,7 +26,7 @@ defineExpose({ save })
 </script>
 
 <template>
-  <label class="flex flex-col gap-1 text-sm">氏名（1行に1名。Excelの列からも貼り付けられます）
+  <label class="flex flex-col gap-1 text-sm">1行に1名（Excelから貼り付け可）
     <textarea v-model="text" class="input" rows="6" aria-label="スタッフの氏名の一覧"></textarea>
   </label>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
