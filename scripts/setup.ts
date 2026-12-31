@@ -4,14 +4,14 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { inspect, isEmail, isProjectId, registerFacility, waitForAccess } from './lib/bootstrap.ts'
+import { inspect, isEmail, isProjectId, ownerLink, registerFacility, renewOwner, waitForAccess } from './lib/bootstrap.ts'
 
 const require = createRequire(import.meta.url)
 const CLI = require.resolve('firebase-tools/lib/bin/firebase.js')
 const TEMP_CONFIG = 'firebase.setup.json'
 const { values: args } = parseArgs({ options: {
   project: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, location: { type: 'string' },
-  yes: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
+  'owner-link': { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
 } })
 
 class Stop extends Error {}
@@ -58,7 +58,14 @@ async function main() {
   const target = { projectId, token }
   const state = await inspect(target)
   if (state === 'foreign') throw new Stop('このプロジェクトには、別のアプリのデータがあります。上書きを防ぐため中断しました。専用のプロジェクトを作成してください。')
-  if (state === 'installed') throw new Stop('このプロジェクトには導入済みです。アプリを更新する場合は、npm run deploy を実行してください。')
+  if (args['owner-link']) {
+    if (args.email !== undefined && !isEmail(args.email)) throw new Stop('メールアドレスの形式が正しくありません')
+    const owners = state === 'installed' ? await renewOwner(target, args.email?.toLowerCase()) : []
+    if (!owners.length) throw new Stop('登録を待っている最初の管理者はいません。')
+    for (const o of owners) console.log(`\n${o.email} だけに渡してください。前のリンクは使えなくなりました。\n  ${ownerLink(`https://${projectId}.web.app`, o)}`)
+    return
+  }
+  if (state === 'installed') throw new Stop('このプロジェクトには導入済みです。アプリを更新する場合は、npm run deploy を実行してください。管理者用のリンクを作り直す場合は、npm run setup -- --owner-link を実行してください。')
   const site = await fetch(`https://${projectId}.web.app/`).then((r) => (r.ok ? r.text() : ''), () => '')
   if (site && !site.includes('<title>シフト作成</title>') && !site.includes('Firebase Hosting Setup Complete')) {
     throw new Stop(`https://${projectId}.web.app/ には別のサイトがあります。上書きを防ぐため中断しました。専用のプロジェクトを作成してください。`)
@@ -95,11 +102,12 @@ async function main() {
     rmSync(TEMP_CONFIG, { force: true })
   }
   // データベースの作成やビルドに時間がかかるため、トークンを取り直す
-  await registerFacility({ projectId, token: (await authenticate()).token }, name, email)
+  const owner = await registerFacility({ projectId, token: (await authenticate()).token }, name, email)
   if (!existsSync('.firebaserc')) writeFileSync('.firebaserc', `${JSON.stringify({ projects: { default: projectId } }, null, 2)}\n`)
 
   console.log(`\n導入が終わりました。
-  1. https://${projectId}.web.app を開き、${email} でログインします
+  1. 次の管理者用のリンクを開き、${email} でログインします。このリンクは、管理者になる人だけに渡してください
+     ${ownerLink(`https://${projectId}.web.app`, owner)}
   2. 「管理者として始める」を押し、質問に答えて初期設定をします
   3. 「メンバーと招待」で招待リンクを作り、スタッフに送ります`)
 }

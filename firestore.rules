@@ -39,19 +39,31 @@ service cloud.firestore {
       allow get: if signedIn() && uid == request.auth.uid;
     }
 
-    // 病院の最初の管理者。指定したメールアドレスの本人だけが、一度だけ管理者になれる
+    // 病院の最初の管理者。指定したメールアドレスの本人が、導入コマンドの表示したコードを示したときに、一度だけ管理者になれる。
+    // メールアドレスを知る第三者が先に登録し、本人が確認メールを開いてしまっても、コードがなければ管理者になれない。
+    // ここにはコードのハッシュだけを置く
     match /ownerInvites/{fid} {
+      function validOwnerInvite() {
+        let d = request.resource.data;
+        return d.email is string && d.codeHash is string && d.codeHash.matches('[0-9a-f]{64}');
+      }
       allow read: if hasVerifiedEmail(resource.data.email) || isPlatformAdmin();
       allow create: if isPlatformAdmin()
         && !exists(facility(fid)) && existsAfter(facility(fid))
-        && request.resource.data.keys().hasOnly(['email', 'facilityName'])
-        && request.resource.data.email is string;
-      // 登録前のメールアドレスの訂正
-      allow update: if isPlatformAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
-        && request.resource.data.email is string;
-      allow delete: if hasVerifiedEmail(resource.data.email)
+        && request.resource.data.keys().hasOnly(['email', 'facilityName', 'codeHash'])
+        && validOwnerInvite();
+      // 登録前のメールアドレスの訂正と、コードの作り直し
+      allow update: if isPlatformAdmin() && validOwnerInvite()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'codeHash']);
+      allow update: if hasVerifiedEmail(resource.data.email)
+        && !('claimedBy' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'claimedBy'])
+        && request.resource.data.claimedBy == request.auth.uid
+        && request.resource.data.code is string
+        && hashing.sha256(request.resource.data.code).toHexString().lower() == resource.data.codeHash
         && existsAfter(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid));
+      // 使い終わった招待の片付け
+      allow delete: if signedIn() && resource.data.get('claimedBy', '') == request.auth.uid;
     }
 
     // AIとの接続。作成と更新はサーバーだけが行い、本人は一覧と取り消しができる。発行前の mcpCodes は誰も読めない
@@ -104,9 +116,9 @@ service cloud.firestore {
           return uid == request.auth.uid
             && request.resource.data.role == 'admin'
             && request.resource.data.staffId == null
-            && exists(ownerInvite(fid))
-            && hasVerifiedEmail(get(ownerInvite(fid)).data.email)
-            && !existsAfter(ownerInvite(fid));
+            // メールアドレスとコードは、同時に行う ownerInvites の更新で確かめる
+            && !('claimedBy' in get(ownerInvite(fid)).data)
+            && getAfter(ownerInvite(fid)).data.get('claimedBy', '') == request.auth.uid;
         }
         function approvesRequest() {
           return isAdmin(fid)
@@ -140,8 +152,10 @@ service cloud.firestore {
           && request.resource.data.uid == uid
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
-          // OIDCなど、メールアドレスのないアカウントでは空にする
+          // OIDCなど、メールアドレスのないアカウントでは空にする。
+          // 他人のメールアドレスで申請できないよう、確認済みのものだけを受け付ける。空でなければ、本人のものと分かる
           && request.resource.data.email == request.auth.token.get('email', '')
+          && (request.resource.data.email == '' || request.auth.token.email_verified == true)
           && !exists(/databases/$(database)/documents/facilities/$(fid)/members/$(uid))
           && get(/databases/$(database)/documents/facilities/$(fid)/invites/$(request.resource.data.inviteCode))
             .data.expiresAt > request.time;

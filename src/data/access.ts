@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app'
 import type { User } from 'firebase/auth'
 import {
   collection, collectionGroup, deleteDoc, doc, getDoc, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
@@ -59,17 +60,28 @@ export function openAccess(db: Firestore) {
     saveHooks: (fid: string, hooks: Hook[]) => setDoc(doc(sub(fid, 'private'), 'notify'), { hooks }),
 
     // 最初の管理者
-    watchOwnerInvites(email: string, next: (i: WithId<OwnerInviteDoc>[]) => void, error: OnError): Unsubscribe {
-      return onSnapshot(query(collection(db, 'ownerInvites'), where('email', '==', email)), (s) =>
-        next(s.docs.map((d) => ({ ...(d.data() as OwnerInviteDoc), id: d.id }))), error)
+    /** 宛先の違う招待と、登録が済んだ招待は、どちらも読めない。その場合は null */
+    async getOwnerInvite(fid: string): Promise<OwnerInviteDoc | null> {
+      try {
+        const d = await getDoc(doc(db, 'ownerInvites', fid))
+        return d.exists() && !d.get('claimedBy') ? d.data() as OwnerInviteDoc : null
+      } catch (e) {
+        if (e instanceof FirebaseError && e.code === 'permission-denied') return null
+        throw e
+      }
     },
-    async claimOwnership(fid: string, user: User) {
-      const batch = writeBatch(db)
+    async claimOwnership(fid: string, code: string, user: User) {
+      const invite = doc(db, 'ownerInvites', fid), batch = writeBatch(db)
       batch.set(doc(sub(fid, 'members'), user.uid), {
         uid: user.uid, role: 'admin', staffId: null, name: user.displayName ?? '', email: user.email ?? '',
       } satisfies MemberDoc)
-      batch.delete(doc(db, 'ownerInvites', fid))
-      await batch.commit()
+      batch.update(invite, { code, claimedBy: user.uid })
+      try {
+        await batch.commit()
+      } catch (e) {
+        throw e instanceof FirebaseError && e.code === 'permission-denied' ? new Error('リンクが正しくないか、新しいものに替わっています。最後に発行されたリンクを開いてください') : e
+      }
+      await deleteDoc(invite).catch(console.error) // 残っても、もう使えない
     },
 
     // 招待と参加申請

@@ -29,6 +29,7 @@ export const router = createRouter({
     { path: '/ai', component: () => import('./pages/AiPage.vue') },
     { path: '/connect', component: () => import('./pages/ConnectPage.vue') },
     { path: '/join/:facilityId/:code', component: () => import('./pages/JoinPage.vue'), props: true, meta: { outside: true } },
+    { path: '/start/:facilityId/:code', component: () => import('./pages/StartPage.vue'), props: true, meta: { outside: true } },
     { path: '/demo', component: () => import('./pages/DemoPage.vue'), meta: { public: true } },
     { path: '/:rest(.*)*', redirect: '/' },
   ],

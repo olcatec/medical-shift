@@ -2,6 +2,7 @@
 import { onUnmounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type { InviteDoc } from '../../data/schema.ts'
+import VerifyEmail from '../components/VerifyEmail.vue'
 import { session, useCloud } from '../session.ts'
 import { describeError, useTask } from '../useTask.ts'
 
@@ -12,6 +13,7 @@ const router = useRouter()
 const { busy, error, run } = useTask()
 const invite = shallowRef<InviteDoc | null>()
 const pending = ref(false)
+const verified = ref(!user.email || user.emailVerified)
 const name = ref(user.displayName ?? '')
 
 void run(async () => { invite.value = await access.getInvite(props.facilityId, props.code) })
@@ -34,6 +36,10 @@ const submit = () => run(() => access.requestToJoin(props.facilityId, props.code
     <p v-else-if="invite === undefined && !error" class="note">読み込み中…</p>
     <p v-else-if="invite && invite.expiresAt < new Date()">招待リンクの期限が切れています。管理者に再発行を依頼してください。</p>
     <p v-else-if="invite === null">招待リンクが正しくないか、取り消されています。</p>
+    <template v-else-if="invite && !verified">
+      <h1 class="title">「{{ invite.facilityName }}」に参加</h1>
+      <VerifyEmail reason="参加を申請する前に、メールアドレスの確認が必要です。" @verified="verified = true" />
+    </template>
     <form v-else-if="invite" class="flex flex-col gap-3" @submit.prevent="submit">
       <h1 class="title">「{{ invite.facilityName }}」に参加</h1>
       <label class="flex flex-col text-sm">氏名

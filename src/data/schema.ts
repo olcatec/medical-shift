@@ -63,6 +63,7 @@ export type WithId<T> = T & { id: string }
 export interface FacilityDoc { name: string; suspended: boolean; mcp?: boolean }
 export interface MemberDoc { uid: string; role: Role; staffId: string | null; name: string; email: string }
 export interface InviteDoc { facilityName: string; expiresAt: Date }
+/** email は確認済みのもの。メールアドレスのないアカウントでは空 */
 export interface JoinRequestDoc { uid: string; name: string; email: string; inviteCode: string }
 /** お知らせを受け取る端末。IDは Firebase の登録番号。病院ではなく、使う人に結び付ける */
 export interface DeviceDoc { uid: string; updatedAt: Date }
@@ -78,4 +79,5 @@ export interface NoticeDoc {
 }
 /** 送った端末の数と、チャットごとの失敗の理由（成功なら空） */
 export interface NoticeResult { sent: number; failed: number; error?: string; chats: { name: string; error: string }[] }
-export interface OwnerInviteDoc { email: string; facilityName: string }
+/** 最初の管理者の招待。code と claimedBy は、登録のときに本人が書き込む */
+export interface OwnerInviteDoc { email: string; facilityName: string; codeHash: string; code?: string; claimedBy?: string }
