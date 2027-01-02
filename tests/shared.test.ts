@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { sharedFunctions, withFunctions } from '../scripts/deploy.ts'
-import { changedOthers, clashes, liveCommit, parseShared, sharedConfig, sharedName, sharedOnly } from '../scripts/lib/shared.ts'
+import { changedOthers, CSP, clashes, liveCommit, parseShared, sharedConfig, sharedName, sharedOnly } from '../scripts/lib/shared.ts'
 
 const t = { project: 'common-app', database: 'shift', site: 'shift-app', origin: 'https://shift.example.jp' }
 const base = () => JSON.parse(readFileSync('firebase.json', 'utf8'))
@@ -16,7 +16,7 @@ describe('別のアプリも使うプロジェクトへの反映', () => {
     const made = sharedConfig(base(), t)
     expect(made.firestore).toEqual([{ rules: 'firestore.rules', indexes: 'firestore.indexes.json', database: 'shift' }])
     expect(made.hosting).toHaveLength(1)
-    expect(made.hosting[0]).toMatchObject({ site: 'shift-app', public: 'dist', headers: base().hosting.headers })
+    expect(made.hosting[0]).toMatchObject({ site: 'shift-app', public: 'dist', headers: [...base().hosting.headers, { source: '**', headers: [{ key: 'Content-Security-Policy', value: CSP }] }] })
     expect(sharedOnly(t, [])).toBe('firestore:shift,hosting:shift-app')
     expect(sharedOnly(t, ['shiftNotify'])).toBe('functions:medical-shift:shiftNotify,firestore:shift,hosting:shift-app')
   })
@@ -28,6 +28,11 @@ describe('別のアプリも使うプロジェクトへの反映', () => {
     expect(withFunctions(base(), ['calendar'], sharedName).hosting.rewrites[0].function.functionId).toBe('shiftCalendar')
     expect(() => sharedFunctions({ ...local, database: undefined }, t)).toThrow('database')
     expect(() => sharedFunctions({ ...local, mcp: true }, t)).toThrow('mcp')
+    const handoff = { url: 'https://id.example.jp/auth/handoff', label: 'テストID', mark: 'shift' }, appCheck = { siteKey: '6L'.repeat(20), appId: '1:123:web:abc' }
+    expect(sharedFunctions({ database: 'shift', handoff, appCheck }, t)).toEqual([])
+    for (const bad of [{ url: 'http://id.example.jp/' }, { url: undefined }, { label: '' }, { mark: undefined }]) expect(() => sharedFunctions({ database: 'shift', handoff: { ...handoff, ...bad } }, t)).toThrow('handoff')
+    expect(() => sharedFunctions({ database: 'shift', appCheck: { ...appCheck, appId: '' } }, t)).toThrow('appCheck')
+    expect(() => sharedFunctions({ ...local, appCheck: { ...appCheck, appId: '1:123:web:zzz' } }, t)).toThrow('同じ')
   })
   it('同じ名前の関数が別のアプリにあれば見つける', () => {
     const live = [{ id: 'shiftnotify', codebase: 'func' }, { id: 'shiftCalendar', codebase: 'medical-shift' }, { id: 'other' }]

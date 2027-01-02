@@ -33,11 +33,23 @@ export function parseShared(v: any): Shared {
 /** 共有のプロジェクトでの関数の名前。相手の関数と重ならないようにする */
 export const sharedName = (name: string) => `shift${name[0]!.toUpperCase()}${name.slice(1)}`
 
+/**
+ * このサイトのログインは、相手のアプリのログインと同じ人のもの。画面に紛れ込んだスクリプトが動いたり、外へ送ったりできないようにする。
+ * google.com と gstatic.com は、App Check の reCAPTCHA Enterprise が使う
+ */
+const RECAPTCHA = 'https://www.google.com/recaptcha/'
+export const CSP = [
+  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval' ${RECAPTCHA} https://www.gstatic.com/recaptcha/`,
+  `connect-src 'self' https://*.googleapis.com ${RECAPTCHA}`, `frame-src ${RECAPTCHA} https://recaptcha.google.com/recaptcha/`,
+  "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ')
+
 /** 反映の設定を、専用のデータベースとサイトだけに絞る。元の設定の確認（predeploy）は checkShared が代わる */
 export function sharedConfig(config: any, t: Shared) {
   const { predeploy: _f, location: _l, ...firestore } = config.firestore
   const { predeploy: _h, ...hosting } = config.hosting
-  return { ...config, firestore: [{ ...firestore, database: t.database }], hosting: [{ ...hosting, site: t.site }] }
+  return { ...config, firestore: [{ ...firestore, database: t.database }], hosting: [{ ...hosting, site: t.site,
+    headers: [...hosting.headers, { source: '**', headers: [{ key: 'Content-Security-Policy', value: CSP }] }] }] }
 }
 export const sharedOnly = (t: Shared, names: string[]) =>
   [...names.map((n) => `functions:${CODEBASE}:${n}`), `firestore:${t.database}`, `hosting:${t.site}`].join()

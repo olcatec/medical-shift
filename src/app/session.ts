@@ -10,6 +10,7 @@ import type { FacilityStore } from '../data/store.ts'
 import { desktop } from './desktop.ts'
 import { disablePush, resumePush } from './push.ts'
 import { connectFirebase, loadConfig, type AppConfig } from './firebase.ts'
+import { endReason } from './handoff.ts'
 
 export interface Current {
   /** PC版では null */
@@ -26,6 +27,8 @@ export const session = shallowReactive({
   demo: false,
   phase: 'loading' as 'loading' | 'signed-out' | 'signed-in' | 'failed',
   error: '',
+  /** 期限が過ぎてログアウトした */
+  expired: false,
   user: null as User | null,
   /** null は読み込み中 */
   memberships: null as Membership[] | null,
@@ -69,10 +72,24 @@ export async function startSession() {
     const { auth, db } = await connectFirebase(config)
     cloud = { config, auth, access: openAccess(db), open: (fid) => openFirestoreStore(db, fid, (n) => { session.pending += n }) }
     let stop = () => {}
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
       if (session.demo) return
       stop()
       stop = () => {}
+      if (user && config.handoff) {
+        session.phase = 'loading'
+        try {
+          const reason = endReason((await user.getIdTokenResult()).claims, config.handoff.mark, Date.now())
+          if (auth.currentUser !== user || session.demo) return
+          if (reason) {
+            session.expired = reason === 'expired'
+            await disablePush().catch(console.error)
+            return await signOut(auth)
+          }
+        } catch (e) {
+          return fail(e)
+        }
+      }
       Object.assign(session, { user, memberships: null, current: null, phase: user ? 'signed-in' : 'signed-out' })
       if (!user) return
       stop = cloud!.access.watchMemberships(user.uid, onMemberships, fail)
