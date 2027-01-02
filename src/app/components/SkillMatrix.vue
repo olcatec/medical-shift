@@ -10,7 +10,7 @@ import { isChecked } from '../useTask.ts'
 import HelpTip from './HelpTip.vue'
 
 const props = defineProps<{ staff: WithId<StaffDoc>[]; skills: WithId<SkillDoc>[]; sections: Section[]; hasNight: boolean; hasOnCall: boolean }>()
-const COLORS = ['bg-white text-slate-400', 'bg-amber-100', 'bg-teal-100', 'bg-teal-700 text-white']
+const COLORS = ['bg-white text-slate-500', 'bg-amber-100', 'bg-teal-100', 'bg-teal-700 text-white']
 const { store } = session.current!
 const error = ref('')
 
@@ -42,13 +42,13 @@ const noLead = computed(() => props.sections.filter((k) => KINDS.some((d) => k.d
       <li><b>オンコールに入る</b>: 単独可と責任者の部門だけを担当します。</li>
       <li><b>同じ部門を続ける</b>: 同じ週は、できるだけ同じ部門を担当します。</li></ul></HelpTip></div>
   <p v-if="noLead.length" class="mb-2 flex items-center gap-1.5 rounded-lg bg-amber-50 p-2 text-sm" role="status"><TriangleAlert class="size-4 shrink-0" />責任者がまだいない部門: {{ noLead.map((k) => k.name).join('、') }}</p>
-  <div class="grid-frame max-h-none">
+  <div class="grid-frame">
     <table class="text-sm">
       <thead>
         <tr>
           <td class="corner-cell"></td>
-          <th v-for="k in sections" :key="k.id" class="whitespace-nowrap px-1 py-1 font-medium">{{ k.name }}</th>
-          <th v-for="f in flags" :key="f.key" class="whitespace-nowrap px-2 font-medium">{{ f.label }}</th>
+          <th v-for="k in sections" :key="k.id" class="head-cell whitespace-nowrap bg-white px-1 py-1 font-medium">{{ k.name }}</th>
+          <th v-for="f in flags" :key="f.key" class="head-cell whitespace-nowrap bg-white px-2 font-medium">{{ f.label }}</th>
         </tr>
       </thead>
       <tbody>

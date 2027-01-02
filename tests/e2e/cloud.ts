@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
 import { readFile } from 'node:fs/promises'
-import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { addMonths, monthLabel, thisMonth } from '../../src/domain/calendar.ts'
 import { createHash } from 'node:crypto'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
@@ -351,6 +351,8 @@ try {
   // 手直しで責任者がいない日ができたので、公開の前に確認される
   await admin.getByRole('button', { name: '変更を公開' }).click()
   await publish.getByText('違反が1件').waitFor()
+  await publish.getByText('人手が足りない所があります').waitFor()
+  await publish.getByText(new RegExp(`^${monthLabel(month)}を第2版として公開$`)).waitFor()
   await publish.getByText(/予定が変わる人（1名）: 技士 花子/).waitFor()
   await publish.getByLabel(/ひとこと/).fill('急な欠員のため')
   if (shots) await admin.screenshot({ path: `${shots}/publish.png` })

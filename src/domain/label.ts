@@ -4,10 +4,10 @@ import type { Cell, Problem } from './types.ts'
 
 type Named = { id: string; name: string }
 
-/** 表に入る短い名前。ほかの部門と区別できる最短の長さにする */
+/** 表に入る短い名前。ほかの部門と区別できる最短の長さにする。英字は1文字だと読みにくいため（ICUの「I」など）、2文字から */
 export function shortNames(sections: Named[]): Record<string, string> {
   return Object.fromEntries(sections.map((k) => {
-    let n = 1
+    let n = /^[A-Za-z0-9]{2}/.test(k.name) ? 2 : 1
     while (n < k.name.length && sections.some((o) => o.id !== k.id && o.name.slice(0, n) === k.name.slice(0, n))) n++
     return [k.id, k.name.slice(0, n)]
   }))

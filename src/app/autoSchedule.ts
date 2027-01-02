@@ -1,6 +1,8 @@
 import { onUnmounted, ref } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { Problem } from '../domain/types.ts'
 import type { SolveResult } from '../solver/solve.ts'
+import { desktop } from './desktop.ts'
 import { startSolver } from './solver.ts'
 
 /** 性能の低いPCでも案が出るよう、検証時の最長（約35秒）より十分長くとる */
@@ -10,7 +12,13 @@ const TIME_LIMIT = 180
 export function useAutoSchedule() {
   const seconds = ref<number | null>(null)
   let cancel = () => {}
-  onUnmounted(() => cancel())
+  const confirmLeave = () => seconds.value === null || confirm('自動作成を中止して移動しますか？')
+  onBeforeRouteLeave(confirmLeave)
+  onBeforeRouteUpdate(confirmLeave)
+  // PC版では、止めると理由を出せないまま閉じられなくなる
+  const onUnload = (e: Event) => { if (seconds.value !== null && !desktop) e.preventDefault() }
+  addEventListener('beforeunload', onUnload)
+  onUnmounted(() => { removeEventListener('beforeunload', onUnload); cancel() })
 
   /** 中止したときは null */
   async function run(problem: Problem): Promise<SolveResult | null> {

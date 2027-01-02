@@ -93,7 +93,7 @@ function tap(staffId: string, day: number) {
       <RequestPicker v-model="type" class="mb-2" />
       <p class="note flex items-center">種類を選んで、欄を押す（自動で保存）<HelpTip about="希望の入れ方">もう一度押すと消えます。休み希望（×と△）の前日には、当直もオンコールも入りません。</HelpTip></p>
       <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
-      <div class="grid-frame max-h-none">
+      <div class="grid-frame">
         <table class="border-collapse text-sm">
           <thead>
             <tr>
@@ -113,7 +113,7 @@ function tap(staffId: string, day: number) {
           <tfoot>
             <tr>
               <th class="name-cell font-normal">休み希望の人数</th>
-              <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 text-center" :class="[{ 'bg-slate-100': d.kind !== 'weekday' }, offs[i] ? 'font-bold' : 'text-slate-400']"
+              <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 text-center" :class="[{ 'bg-slate-100': d.kind !== 'weekday' }, offs[i] ? 'font-bold' : 'text-slate-500']"
                 :aria-label="`${i + 1}日の休み希望 ${offs[i]}名`">{{ offs[i] }}</td>
             </tr>
           </tfoot>

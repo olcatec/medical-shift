@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import type { DraftDoc, VersionDoc } from '../../data/schema.ts'
 import { planOf, rowsOf, type Rows } from '../../domain/build.ts'
 import { addMonths, isMonth, monthLabel, thisMonth } from '../../domain/calendar.ts'
-import { check, type Issue } from '../../domain/check.ts'
+import { check, SHORTAGES, type Issue } from '../../domain/check.ts'
 import { findConflicts } from '../../domain/conflicts.ts'
 import { swapped, withCell } from '../../domain/edit.ts'
 import { describeConflict, groupIssues, issueKinds } from '../../domain/label.ts'
@@ -17,6 +17,7 @@ import { useAutoSchedule } from '../autoSchedule.ts'
 import AppDialog from '../components/AppDialog.vue'
 import CellDialog from '../components/CellDialog.vue'
 import CopyText from '../components/CopyText.vue'
+import CreatingCard from '../components/CreatingCard.vue'
 import ExportItems from '../components/ExportItems.vue'
 import HelpTip from '../components/HelpTip.vue'
 import IssuePanel from '../components/IssuePanel.vue'
@@ -41,12 +42,13 @@ const { busy, error, run } = useTask()
 const auto = useAutoSchedule()
 
 // 警告
-const ORDER: Issue['code'][] = ['night-short', 'section-short', 'night-skill-short', 'oncall-short', 'off-cut-over', 'affinity-strong', 'off-count']
+const ORDER: Issue['code'][] = [...SHORTAGES, 'off-cut-over', 'affinity-strong', 'off-count']
 const rank = (i: Issue) => (i.severity === 'error' ? -1 : ORDER.includes(i.code) ? ORDER.indexOf(i.code) : ORDER.length)
 const issues = computed(() => groupIssues(plan.value ? check(problem.value!, plan.value) : [])
   .sort((a, b) => rank(a) - rank(b) || (a.day ?? -1) - (b.day ?? -1)))
 const errors = computed(() => issues.value.filter((i) => i.severity === 'error').length)
 const kinds = computed(() => (problem.value ? issueKinds(issues.value, problem.value) : []))
+const shortages = computed(() => kinds.value.filter((k) => SHORTAGES.includes(k.issues[0]!.code)))
 const focus = shallowRef<Issue[]>([])
 const table = useTemplateRef('table'), panelOfIssues = useTemplateRef('issues')
 const notice = ref('')
@@ -158,11 +160,7 @@ const counts = computed(() => (problem.value && plan.value ? headcounts(problem.
       <span v-else-if="draft" class="badge">未公開</span>
       <span v-if="published && changed" class="badge badge-warn">未公開の変更あり</span>
       <div class="ml-auto flex flex-wrap items-center gap-2" role="group" aria-label="操作">
-        <template v-if="auto.seconds.value !== null">
-          <span class="text-sm" role="status">作成中… {{ auto.seconds.value }}秒<span class="text-slate-600">（30名で約30秒）</span></span>
-          <button class="btn" @click="auto.cancel()">中止</button>
-        </template>
-        <template v-else-if="draft">
+        <template v-if="draft && auto.seconds.value === null">
           <button class="btn" :disabled="busy" @click="create"><RefreshCw class="size-4" />作り直す</button>
           <button class="btn-primary" :disabled="busy || (!!published && !changed)" @click="publishing = true"><Send class="size-4" />{{ published ? '変更を公開' : '公開する' }}</button>
         </template>
@@ -186,6 +184,7 @@ const counts = computed(() => (problem.value && plan.value ? headcounts(problem.
       <ul class="list-disc pl-5"><li v-for="c in conflicts" :key="c">{{ c }}</li></ul>
     </div>
 
+    <CreatingCard v-if="auto.seconds.value !== null" :seconds="auto.seconds.value" :large="!draft" @cancel="auto.cancel()" />
     <section v-if="!draft && !creating" class="card flex flex-col items-center gap-3 py-10 print:hidden" aria-label="シフトを作る">
       <button class="btn-primary px-6 py-2.5 text-base" :disabled="busy" @click="create"><WandSparkles class="size-5" />自動作成</button>
       <button class="btn" :disabled="busy" @click="run(() => saveDraft({}, {}))">空の表から手で作る</button>
@@ -218,7 +217,7 @@ const counts = computed(() => (problem.value && plan.value ? headcounts(problem.
 
     <VersionList v-if="panel === 'versions'" :versions="versions!" :days="problem.days" :draft="plan ? snapshot : null" :current="published?.version ?? null" :busy="busy || creating" @restore="restore" @close="panel = null" />
     <AppDialog v-if="panel === 'message' && message" title="スタッフへの案内文" @close="panel = null"><CopyText :text="message" /></AppDialog>
-    <PublishDialog v-if="publishing && plan" :errors="errors" :version="nextVersion" :changed="changedNames" :can-notify="hasNotify" :busy="busy" @publish="publish" @close="publishing = false" />
+    <PublishDialog v-if="publishing && plan" :month="month" :errors="errors" :shortages="shortages" :version="nextVersion" :changed="changedNames" :can-notify="hasNotify" :busy="busy" @publish="publish" @close="publishing = false" />
     <CellDialog v-if="editing && editingStaff && plan" :key="`${editing.staffId}-${editing.day}`" :problem="problem" :plan="plan" :staff="editingStaff" :day="editing.day" :locked="isLocked(editing.staffId, editing.day)" :busy="busy" @save="applyEdit" @swap="applySwap" @close="editing = null" />
   </template>
 </template>

@@ -4,8 +4,9 @@ import { emptyCell } from '../src/domain/build.ts'
 import { check } from '../src/domain/check.ts'
 import { dutiesOf } from '../src/domain/duties.ts'
 import { compare, impactOf, swapCandidates, swapped, withCell } from '../src/domain/edit.ts'
+import { publishedMessage } from '../src/domain/message.ts'
 import type { Cell, Plan } from '../src/domain/types.ts'
-import { diffShifts, netChanges, publishWrites, type Snapshot } from '../src/domain/versions.ts'
+import { diffShifts, netChanges, publishWrites, sameSnapshot, type Snapshot } from '../src/domain/versions.ts'
 import { small } from './helpers.ts'
 
 const work: Cell = { ...emptyCell(), sectionId: 'a' }, off = emptyCell(), night: Cell = { ...work, night: true }, after: Cell = { ...off, after: true }
@@ -34,6 +35,17 @@ describe('版の管理', () => {
     expect(published.version).toBe(2)
     expect(published.changes).toEqual([{ version: 2, at: at(2), note: '2回目', staff: { s: [
       { day: 1, before: '透析', after: '休み' }, { day: 2, before: '休み', after: '透析' }] } }])
+  })
+  it('公開した内容と下書きが同じかどうかは、項目の順番によらない', () => {
+    const a = shot({ s: [work], t: [off] }), { onCall, ...others } = work
+    expect(sameSnapshot(a, { ...a, rows: { t: [off], s: [{ onCall, ...others }] } })).toBe(true)
+    expect(sameSnapshot(a, { ...a, rows: { s: [off], t: [off] } })).toBe(false)
+  })
+  it('案内文: 最初は公開、次からは変更と、予定が変わった人を知らせる', () => {
+    const first = publishAll(shot({ s: [work], t: [off] })), second = publishAll(shot({ s: [work], t: [off] }), shot({ s: [off], t: [off] }))
+    expect(publishedMessage('2027-02', first.published, first.versions, 'https://x')).toBe('2027年2月のシフトを公開しました（第1版）。\n1回目\nhttps://x/shifts/2027-02')
+    expect(publishedMessage('2027-02', second.published, second.versions, 'https://x'))
+      .toBe('2027年2月のシフトを変更しました（第2版）。\n2回目\n予定が変わった方: 技士s\nhttps://x/shifts/2027-02')
   })
   it('最初の版に変更の記録はなく、記録は直近の5版だけを残す', () => {
     expect(publishAll(shot({ s: [work] })).published.changes).toEqual([])

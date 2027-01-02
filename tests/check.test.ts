@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { check } from '../src/domain/check.ts'
 import { findConflicts } from '../src/domain/conflicts.ts'
+import { headcounts } from '../src/domain/staffing.ts'
 import type { Cell, Plan, Problem } from '../src/domain/types.ts'
 import { small } from './helpers.ts'
 
@@ -56,6 +57,24 @@ describe('検算', () => {
     q.sections[0]!.demand.weekday = { need: 0 } // 動いていない部門には要らない
     expect(lead(ok)).toEqual([])
   })
+  it('週の途中で部門が変わると、その週の勤務日をすべて示す', () => {
+    const q = small({}, 3), b = { ...CELLS.日!, sectionId: 'b' }
+    q.sections.push({ ...q.sections[0]!, id: 'b', name: 'B' })
+    q.staff[0]!.keepSection = true
+    const rows = plan('休休休休休休休', '休休休休休休休', '休休休休休休休')
+    rows[0] = [CELLS.日!, CELLS.休!, b, b, CELLS.休!, CELLS.休!, b] // 2027-02-01 は月曜
+    const found = check(q, rows).filter((i) => i.code === 'section-switch')
+    expect(found.map((i) => [i.staffIds, i.days])).toEqual([[['s0'], [0, 2, 3, 6]]])
+  })
+  it('部門・当直・オンコールの人数を日ごとに数え、見習いは数えない', () => {
+    const q = small({}, 3)
+    q.staff[2]!.skills.a = 1
+    expect(headcounts(q, ok)).toEqual([
+      { name: 'A', cells: ok[0]!.map((_, d) => [ok.slice(0, 2).filter((r) => r[d]!.sectionId === 'a').length, 2]) },
+      { name: '当直', cells: ok[0]!.map((_, d) => [ok.filter((r) => r[d]!.night).length, 1]) },
+    ])
+  })
+
   it('責任者が1人も登録されていない部門は、1件にまとめて知らせる', () => {
     const q = small({}, 3)
     for (const s of q.staff) s.skills.a = 2
