@@ -82,6 +82,8 @@ try {
 
   // 本番のCSPのまま、自動作成（WASMとWorker）も動く
   await page.goto(`${URL_}/demo`)
+  // 読み込み中は、左上の「シフト作成」（ホームへ戻るリンク）のほうを押してしまう
+  await page.getByRole('heading', { name: 'デモ病院' }).waitFor()
   await page.getByRole('link', { name: 'シフト作成' }).click()
   await page.getByRole('button', { name: '自動作成' }).click()
   await page.getByRole('button', { name: /^スタッフ30 1日:/ }).waitFor({ timeout: 90_000 })
