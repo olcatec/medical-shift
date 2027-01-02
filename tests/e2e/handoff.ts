@@ -109,6 +109,24 @@ try {
   assert.ok((await getFirestore(firebase, 'shift').doc(`facilities/${owner.id}/members/${uid}`).get()).exists)
   assert.ok(!(await getFirestore(firebase).doc(`facilities/${owner.id}/members/${uid}`).get()).exists)
 
+  // 受け付けている間は、初めての人が自分で病院を登録し、初期設定に進める
+  const shift = getFirestore(firebase, 'shift')
+  await shift.doc('platform/signup').set({ open: true })
+  served = { ...config, landing: {} }
+  uid = (await auth.createUser({ email: 'new@example.com', emailVerified: true })).uid
+  await page.getByRole('button', { name: 'アカウント' }).click()
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await page.goto(URL_)
+  await page.getByRole('button', { name: '病院を登録して始める' }).click()
+  await page.getByRole('heading', { name: 'まだ病院に参加していません' }).waitFor()
+  await page.getByRole('button', { name: '病院を登録して始める' }).click()
+  await page.getByLabel('病院・施設の名前').fill('自分で登録した病院')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await page.getByRole('heading', { name: '自分で登録した病院' }).waitFor()
+  await page.getByRole('link', { name: '初期設定を始める' }).waitFor()
+  const signup = (await shift.doc(`signups/${uid}`).get()).data()!
+  assert.equal((await shift.doc(`facilities/${signup.facilityId}/members/${uid}`).get()).get('role'), 'admin')
+
   // 本番のCSPのまま、自動作成（WASMとWorker）も動く
   await page.goto(`${URL_}/demo`)
   // 読み込み中は、左上の「シフト作成」（ホームへ戻るリンク）のほうを押してしまう

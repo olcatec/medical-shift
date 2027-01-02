@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { inspect, isEmail, isProjectId, ownerLink, registerFacility, renewOwner } from '../../scripts/lib/bootstrap.ts'
+import { inspect, isEmail, isProjectId, ownerLink, registerFacility, renewOwner, setSignup, signupOpen } from '../../scripts/lib/bootstrap.ts'
 
 const HOST = 'http://127.0.0.1:18180'
 const target = (projectId: string) => ({ projectId, token: 'owner', host: HOST })
@@ -31,6 +31,15 @@ describe('導入コマンド', () => {
     await fetch(`${HOST}/v1/projects/${t.projectId}/databases/(default)/documents/ownerInvites/${id}?updateMask.fieldPaths=claimedBy`, {
       method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: { claimedBy: { stringValue: 'u' } } }) })
     expect(await renewOwner(t)).toEqual([])
+  })
+  it('利用者による登録の受け付けを、切り替えられる', async () => {
+    const t = target(`demo-signup-${Date.now()}`)
+    expect(await signupOpen(t)).toBe(false)
+    await setSignup(t, true)
+    expect(await signupOpen(t)).toBe(true)
+    expect(await inspect(t)).toBe('empty') // 別のアプリとは見なさない
+    await setSignup(t, false)
+    expect(await signupOpen(t)).toBe(false)
   })
   it('別のアプリのデータがあれば、上書きしないよう区別する', async () => {
     const t = target(`demo-foreign-${Date.now()}`)

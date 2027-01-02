@@ -336,6 +336,61 @@ describe('運営者と最初の管理者', () => {
   })
 })
 
+describe('利用者による病院の登録', () => {
+  const C = 'C'.repeat(20), D = 'D'.repeat(20)
+  type Part = 'facility' | 'member' | 'signup'
+  const open = (v: boolean) => env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'platform/signup'), { open: v }) })
+  const found = (uid: string, { fid = C, verified = true, skip = '' as Part | '', facility = {}, member = {}, signup = {}, db = as(uid, verified) } = {}) => {
+    const batch = writeBatch(db)
+    if (skip !== 'facility') batch.set(doc(db, `facilities/${fid}`), { name: '新しい病院', suspended: false, ...facility })
+    if (skip !== 'member') batch.set(doc(db, `facilities/${fid}/members/${uid}`), { uid, role: 'admin', staffId: null, name: '', email: `${uid}@x.test`, ...member })
+    if (skip !== 'signup') batch.set(doc(db, `signups/${uid}`), { facilityId: fid, createdAt: serverTimestamp(), ...signup })
+    return batch.commit()
+  }
+
+  it('受け付けている間だけ、確認済みのアカウントが、1人につき1つ登録して管理者になれる', async () => {
+    await assertFails(found('new')) // 初めは止めてある
+    await open(false)
+    await assertFails(found('new'))
+    await open(true)
+    await assertFails(found('new', { verified: false }))
+    await assertSucceeds(found('new'))
+    await assertSucceeds(setDoc(doc(as('new'), `facilities/${C}/staff/s`), { name: 's', order: 0, active: true }))
+    await assertFails(found('new', { fid: D })) // 2つ目
+    await assertFails(deleteDoc(doc(as('new'), 'signups/new')))
+    await assertFails(updateDoc(doc(as('new'), 'signups/new'), { facilityId: D }))
+    await assertFails(list('adminA', `facilities/${C}/staff`))
+    await open(false)
+    await assertFails(found('other', { fid: D }))
+    await assertSucceeds(list('new', `facilities/${C}/staff`)) // 止めても、登録済みの病院は使える
+  })
+  it('既存の病院には入れず、3つの書き込みは欠かせない', async () => {
+    await open(true)
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), `facilities/${D}`), { name: '既存', suspended: false }) })
+    await assertFails(found('new', { fid: D }))
+    await assertFails(found('new', { fid: D, skip: 'facility' }))
+    for (const skip of ['facility', 'member', 'signup'] as const) await assertFails(found('new', { skip }))
+    await assertFails(found('new', { fid: 'short' }))
+    await assertFails(found('new', { signup: { facilityId: D } }))
+    await assertFails(found('new', { signup: { extra: 1 } }))
+  })
+  it('停止や機能の設定、別人の名義では登録できない', async () => {
+    await open(true)
+    for (const facility of [{ suspended: true }, { mcp: true }, { name: '' }, { name: 'x'.repeat(101) }, { extra: 1 }]) await assertFails(found('new', { facility }))
+    for (const member of [{ role: 'staff' }, { uid: 'x' }, { email: 'x@x.test' }, { staffId: 's1' }]) await assertFails(found('new', { member }))
+    const guest = env.authenticatedContext('new', { email: 'new@x.test', email_verified: true, firebase: { sign_in_provider: 'anonymous', identities: {} } }).firestore()
+    await assertFails(found('new', { db: guest }))
+    await assertSucceeds(found('new'))
+  })
+  it('受け付けの切り替えは、利用者にはできない。見るのは誰でもできる', async () => {
+    await open(false)
+    await each(['new', 'adminA', 'op'], (uid) => assertFails(setDoc(doc(as(uid), 'platform/signup'), { open: true })))
+    await assertSucceeds(getDoc(doc(anonymous(), 'platform/signup')))
+    await assertFails(getDoc(doc(anonymous(), 'platform/other')))
+    await assertFails(read('adminB', 'signups/adminA'))
+  })
+})
+
 describe('全データの読み込み', () => {
   const store = (uid: string) => openFirestoreStore(as(uid) as unknown as Firestore, 'A')
   it('管理者は、権限ルールを通して多くのデータを置き換えられる。別の病院には影響しない', async () => {

@@ -35,6 +35,31 @@ service cloud.firestore {
     function isPlanner(fid) { return hasRole(fid, ['admin', 'scheduler']); }
     function isAdmin(fid) { return hasRole(fid, ['admin']); }
 
+    // 利用者による病院の登録。運営者が受け付けているときに、メールアドレスを確認した人が、1人につき一度だけできる。
+    // 病院、自分の管理者としての所属、登録の記録（signups）を、同時に作らなければならない
+    function signup() {
+      return /databases/$(database)/documents/signups/$(request.auth.uid);
+    }
+    function foundsFacility(fid) {
+      return signedIn() && request.auth.token.email_verified == true
+        && get(/databases/$(database)/documents/platform/signup).data.open == true
+        && fid.matches('[A-Za-z0-9]{20}')
+        && !exists(facility(fid)) && existsAfter(facility(fid))
+        && !exists(signup()) && getAfter(signup()).data.facilityId == fid
+        && existsAfter(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid));
+    }
+    // 受け付けているかは、ログインの前に紹介ページでも使う。変更は運営者のコマンドだけで行う
+    match /platform/signup {
+      allow get: if true;
+    }
+    match /signups/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+      allow create: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['facilityId', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && foundsFacility(request.resource.data.facilityId);
+    }
+
     // 運営者の登録はFirebaseコンソールからのみ行う
     match /platformAdmins/{uid} {
       allow get: if signedIn() && uid == request.auth.uid;
@@ -110,6 +135,8 @@ service cloud.firestore {
         || (signedIn() && exists(/databases/$(database)/documents/facilities/$(fid)/members/$(request.auth.uid)));
       allow list: if isPlatformAdmin();
       allow create: if isPlatformAdmin() && validFacility() && existsAfter(ownerInvite(fid));
+      allow create: if validFacility() && foundsFacility(fid)
+        && request.resource.data.keys().hasOnly(['name', 'suspended']) && request.resource.data.suspended == false;
       allow update: if validFacility()
         && (isPlatformAdmin()
           || (isAdmin(fid) && request.resource.data.suspended == resource.data.suspended));
@@ -132,13 +159,20 @@ service cloud.firestore {
             && !('claimedBy' in get(ownerInvite(fid)).data)
             && getAfter(ownerInvite(fid)).data.get('claimedBy', '') == request.auth.uid;
         }
+        function founds() {
+          return uid == request.auth.uid
+            && request.resource.data.role == 'admin'
+            && request.resource.data.staffId == null
+            && request.resource.data.email == request.auth.token.email
+            && foundsFacility(fid);
+        }
         function approvesRequest() {
           return isAdmin(fid)
             && exists(/databases/$(database)/documents/facilities/$(fid)/joinRequests/$(uid));
         }
         allow get: if signedIn() && (uid == request.auth.uid || isAdmin(fid));
         allow list: if isAdmin(fid);
-        allow create: if signedIn() && validMember() && (claimsOwnership() || approvesRequest());
+        allow create: if signedIn() && validMember() && (claimsOwnership() || approvesRequest() || founds());
         // 自分の権限は変更・削除できない。これにより管理者が必ず1人は残る
         allow update: if isAdmin(fid) && validMember()
           && (uid != request.auth.uid || request.resource.data.role == resource.data.role);

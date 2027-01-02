@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Play } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import LoginButton from '../components/LoginButton.vue'
 import edit from '../landing/lp-edit.webp'
 import print from '../landing/lp-print.webp'
@@ -7,7 +8,10 @@ import requests from '../landing/lp-requests.webp'
 import schedule from '../landing/lp-schedule.webp'
 import { useCloud } from '../session.ts'
 
-const { config } = useCloud()
+const { access, config } = useCloud()
+/** 利用者が自分で病院を登録できるか */
+const open = ref(false)
+void access.canSignUp().then((v) => { open.value = v })
 const loginLabel = config.handoff ? `${config.handoff.label}でログイン` : 'ログイン'
 
 /** シフト表のマス。色と印は、実際の表（ScheduleTable.vue）に合わせる */
@@ -29,13 +33,15 @@ const LEVELS = [
   { name: '2 単独可', color: 'bg-teal-100', text: '1人で業務ができます。当直の夜は、その部門のオンコールが要りません。' },
   { name: '1 見習い', color: 'bg-amber-100', text: '必要人数には数えず、責任者がいる日に置きます。' },
 ]
-const FAQ = [
-  { q: '病院で使い始めるには？', a: '運営者が病院を登録し、管理者になる方へ専用のリンクを送ります。スタッフは、管理者が送る招待リンクから参加します。' },
+const FAQ = computed(() => [
+  { q: '病院で使い始めるには？', a: open.value
+    ? `${config.handoff?.label ?? 'アカウント'}でログインし、病院を登録すると、すぐに初期設定を始められます。アカウントがなければ、ログイン画面の「新規登録」から作れます。スタッフは、管理者が送る招待リンクから参加します。`
+    : '運営者が病院を登録し、管理者になる方へ専用のリンクを送ります。スタッフは、管理者が送る招待リンクから参加します。' },
   { q: '臨床工学技士のほかの職種でも使えますか？', a: '部門の名前と人数は自由に変えられます。今は、日勤、当直、オンコールの組み合わせだけに対応しています。看護師の3交代には、まだ対応していません。' },
   { q: '希望はすべて通りますか？', a: '「休み必須」は必ず守ります。「できれば休み」や当直の免除は、人数や公平さとの兼ね合いで通らないことがあり、その場合は画面で分かります。' },
   { q: '勤怠や給与も管理できますか？', a: '扱いません。有休の残日数、残業、給与の計算や、労働基準法に適合しているかの判定は、別の仕組みで行ってください。患者の情報も扱いません。' },
   { q: 'データは誰が見られますか？', a: '別の病院のデータは、互いに見えません。習熟度と当直の相性は、管理者とシフト作成者だけが見られます。' },
-]
+])
 </script>
 
 <template>
@@ -111,6 +117,7 @@ const FAQ = [
         <h2 class="lp-title">まずは、デモで<span class="whitespace-nowrap">1か月分</span>を作ってみる</h2>
         <div class="flex flex-wrap gap-3">
           <RouterLink to="/demo" class="btn border-white px-6 py-3 text-base font-medium text-teal-900"><Play class="size-4.5" />デモを試す</RouterLink>
+          <LoginButton v-if="open" class="border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">病院を登録して始める</LoginButton>
           <RouterLink v-if="config.landing?.contact === 'form'" to="/contact" class="btn border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">お問い合わせ</RouterLink>
           <a v-else-if="config.landing?.contact" :href="config.landing.contact" class="btn border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">導入を相談する</a>
         </div>
