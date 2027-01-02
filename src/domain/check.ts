@@ -12,10 +12,15 @@ export interface Issue {
     | 'affinity-strong' | 'affinity-avoid' | 'off-count' | 'off-wish' | 'work-wish' | 'no-night'
     | 'section-switch' | 'off-cut-over' | 'oncall-short' | 'oncall-invalid'
   day: number | null
+  /** 1日に決まらない指摘で、関係する日 */
+  days?: number[]
   staffIds: string[]
   sectionId?: string
   amount: number
 }
+
+/** 人手が足りないことを表す指摘。重い順 */
+export const SHORTAGES: Issue['code'][] = ['night-short', 'section-short', 'night-skill-short', 'oncall-short']
 
 /** 当直者の習熟度を踏まえて、その夜に必要なオンコールの人数 */
 export function onCallNeed(p: Problem, k: Section, day: number, onNight: Staff[]): number {
@@ -78,8 +83,8 @@ export function check(p: Problem, plan: Plan): Issue[] {
     else if (offs !== p.offTarget) add('warn', 'off-count', null, [s.id], offs - p.offTarget)
     if (s.keepSection) {
       for (const week of weeksOf(p.days)) {
-        const used = new Set(week.map((d) => cells[d]!.sectionId).filter((id) => id !== null))
-        if (used.size > 1) add('warn', 'section-switch', week[0]!, [s.id], used.size - 1)
+        const worked = week.filter((d) => cells[d]!.sectionId !== null), used = new Set(worked.map((d) => cells[d]!.sectionId))
+        if (used.size > 1) issues.push({ severity: 'warn', code: 'section-switch', day: week[0]!, days: worked, staffIds: [s.id], amount: used.size - 1 })
       }
     }
   })

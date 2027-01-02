@@ -1,3 +1,4 @@
+import { isMonth } from '../domain/calendar.ts'
 import { STEPS } from '../domain/setup.ts'
 import { parse, type Data } from './local.ts'
 import { versionId } from '../domain/versions.ts'
@@ -30,7 +31,6 @@ const object = (fields: Record<string, Check>): Check => (v, at) => isObject(v)
   ? Object.fromEntries(Object.entries(fields).map(([k, check]) => [k, check(v[k], `${at}.${k}`)]).filter(([, x]) => x !== undefined))
   : fail(at)
 
-const isMonth = (k: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(k)
 const isDay = (k: string) => /^([1-9]|[12]\d|3[01])$/.test(k)
 const kinds = (check: Check) => object({ weekday: check, saturday: check, sunday: check, holiday: check })
 const cell = object({ sectionId: or(null, id), night: bool, after: bool, onCall: or(null, id) })

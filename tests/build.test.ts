@@ -88,6 +88,7 @@ describe('表示', () => {
   it('部門の短い名前が重ならない', () => {
     expect(shortNames([{ id: 'a', name: '透析' }, { id: 'b', name: '人工心肺' }, { id: 'c', name: '人工呼吸' }]))
       .toEqual({ a: '透', b: '人工心', c: '人工呼' })
+    expect(shortNames([{ id: 'a', name: 'ICU' }, { id: 'b', name: 'ME機器' }, { id: 'c', name: 'A棟' }])).toEqual({ a: 'IC', b: 'ME', c: 'A' })
   })
   it('欄の表記', () => {
     const short = { dialysis: '透', or: '手' }

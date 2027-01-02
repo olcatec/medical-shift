@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import type { FidMessage } from 'firebase-admin/messaging'
 import type { MemberDoc, NoticeDoc, NoticeResult, PeriodDoc, ScheduleDoc, StaffDoc } from '../data/schema.ts'
-import { monthLabel } from '../domain/calendar.ts'
+import { isMonth, monthLabel } from '../domain/calendar.ts'
 import { HOOK_LABEL, hookBody, hookKind, MAX_HOOKS, type Hook } from './hooks.ts'
 
 export interface NotifyDeps {
@@ -108,7 +108,7 @@ export async function sendNotice(deps: NotifyDeps, fid: string, id: string) {
 export async function remind(db: Firestore, now: Date) {
   const day = 86_400_000
   const periods = await db.collectionGroup('periods').where('deadline', '>', new Date(now.getTime() + day)).where('deadline', '<=', new Date(now.getTime() + 2 * day)).get()
-  const results = await Promise.allSettled(periods.docs.filter((d) => /^\d{4}-(0[1-9]|1[0-2])$/.test(d.id)).map(async (d) => {
+  const results = await Promise.allSettled(periods.docs.filter((d) => isMonth(d.id)).map(async (d) => {
     const facility = d.ref.parent.parent!, deadline = (d.data() as unknown as Record<keyof PeriodDoc, { toMillis(): number }>).deadline
     const notice: NoticeDoc = { type: 'remind', month: d.id, version: null, createdAt: now }
     await facility.collection('notices').doc(`remind_${d.id}_${deadline.toMillis()}`).create(notice)

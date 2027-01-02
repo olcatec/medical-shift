@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium, type Page } from 'playwright'
 import { preview } from 'vite'
 import { readFile } from 'node:fs/promises'
-import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
+import { addMonths, monthLabel, thisMonth } from '../../src/domain/calendar.ts'
 import { createHash } from 'node:crypto'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
@@ -317,9 +317,10 @@ try {
 
   // 希望どおりになったかと、日付を押したときのメンバー
   await own.getByText(/希望どおり \d\/3日/).waitFor()
-  await own.getByRole('button', { name: /^7 / }).click()
+  const onDuty = own.getByRole('button').filter({ has: staff.getByText('当直', { exact: true }) }).first()
+  await onDuty.click()
   await staff.getByRole('region', { name: '選んだ日のメンバー' }).getByText(/技士 (花子|太郎)/).first().waitFor()
-  await own.getByRole('button', { name: /^7 / }).click()
+  await onDuty.click()
   // カレンダーに取り込むファイル
   await staff.getByRole('button', { name: 'カレンダーに入れる' }).click()
   await staff.getByText('この月だけをファイルで取り込む').click()
@@ -351,6 +352,8 @@ try {
   // 手直しで責任者がいない日ができたので、公開の前に確認される
   await admin.getByRole('button', { name: '変更を公開' }).click()
   await publish.getByText('違反が1件').waitFor()
+  await publish.getByText('人手が足りない所があります').waitFor()
+  await publish.getByText(new RegExp(`^${monthLabel(month)}を第2版として公開$`)).waitFor()
   await publish.getByText(/予定が変わる人（1名）: 技士 花子/).waitFor()
   await publish.getByLabel(/ひとこと/).fill('急な欠員のため')
   if (shots) await admin.screenshot({ path: `${shots}/publish.png` })

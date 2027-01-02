@@ -159,7 +159,9 @@ try {
   await page.getByLabel('技士 三郎の氏名').waitFor()
 
   // 自動作成と手直し
-  page.on('dialog', (d) => d.accept())
+  let accepts = true
+  const confirms: string[] = []
+  page.on('dialog', (d) => { confirms.push(d.message()); return accepts ? d.accept() : d.dismiss() })
   await page.getByRole('link', { name: 'シフト作成' }).click()
   await click('自動作成')
   await page.getByText('作成しました').waitFor({ timeout: 60_000 })
@@ -262,8 +264,18 @@ try {
   await click('作り直す')
   await page.getByText('作成が終わるまで変更できません').waitFor()
   assert.equal(await cell.count(), 0)
+  // 作成中に移動しようとすると確認され、断れば作成が続く
+  accepts = false
+  await page.getByRole('link', { name: '休暇希望' }).click()
+  assert.equal(confirms.at(-1), '自動作成を中止して移動しますか？')
+  await page.getByText('シフトを作成中…').waitFor()
   await click('中止')
   await cell.waitFor()
+  await click('作り直す')
+  await page.getByText('シフトを作成中…').waitFor()
+  accepts = true
+  await page.getByRole('link', { name: '休暇希望' }).click()
+  await page.getByRole('heading', { name: '休暇希望' }).waitFor()
   await click('デモを終える')
   await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
   await page.getByLabel('技士 一郎の氏名').waitFor()

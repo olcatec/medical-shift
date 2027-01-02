@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { Send } from '@lucide/vue'
 import { ref } from 'vue'
+import { monthLabel } from '../../domain/calendar.ts'
+import type { IssueKind } from '../../domain/label.ts'
 import AppDialog from './AppDialog.vue'
 
-defineProps<{ errors: number; version: number; busy: boolean; /** 前の版から予定が変わる人。最初の公開では null */ changed: string[] | null; /** スタッフに知らせられるか */ canNotify: boolean }>()
+defineProps<{ month: string; errors: number; /** 人手が足りない点 */ shortages: IssueKind[]; version: number; busy: boolean; /** 前の版から予定が変わる人。最初の公開では null */ changed: string[] | null; /** スタッフに知らせられるか */ canNotify: boolean }>()
 const emit = defineEmits<{ publish: [note: string, notify: boolean]; close: [] }>()
 const note = ref('')
 const notify = ref(true)
 </script>
 
 <template>
-  <AppDialog :title="`第${version}版として公開`" @close="emit('close')">
+  <AppDialog :title="`${monthLabel(month)}を第${version}版として公開`" @close="emit('close')">
     <form class="flex flex-col gap-4" @submit.prevent="emit('publish', note.trim(), canNotify && notify)">
       <p v-if="errors" class="rounded bg-red-50 p-2 text-sm font-bold text-red-800" role="alert">必ず守る条件の違反が{{ errors }}件あります。このまま公開しますか？</p>
+      <div v-if="shortages.length" class="rounded bg-amber-50 p-2 text-sm text-amber-950" role="alert">
+        <p class="font-bold">人手が足りない所があります</p>
+        <ul class="flex flex-wrap gap-x-4"><li v-for="k in shortages" :key="k.label">{{ k.label }} {{ k.count }}</li></ul>
+      </div>
       <p v-if="changed" class="text-sm">{{ changed.length ? `予定が変わる人（${changed.length}名）: ${changed.join('、')}` : '予定が変わる人はいません。' }}</p>
       <label class="flex flex-col gap-1 text-sm">スタッフへのひとこと（任意）
         <input v-model="note" class="input" maxlength="100" /></label>

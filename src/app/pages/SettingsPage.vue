@@ -10,6 +10,7 @@ import HelpTip from '../components/HelpTip.vue'
 import NightSkillsEditor from '../components/NightSkillsEditor.vue'
 import NumberField from '../components/NumberField.vue'
 import OnCallEditor from '../components/OnCallEditor.vue'
+import PageStatus from '../components/PageStatus.vue'
 import SectionsEditor from '../components/SectionsEditor.vue'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
@@ -36,10 +37,9 @@ const save = () => run(async () => {
 </script>
 
 <template>
-  <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
-  <p v-if="saved === undefined" class="note">読み込み中…</p>
-  <p v-else-if="!draft"><RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>から始めてください。</p>
-  <form v-else class="flex flex-col gap-4" @submit.prevent="save">
+  <PageStatus :error="loadError" :loading="saved === undefined" />
+  <p v-if="saved === null && !draft"><RouterLink to="/setup" class="text-teal-800 underline">初期設定</RouterLink>から始めてください。</p>
+  <form v-else-if="draft" class="flex flex-col gap-4" @submit.prevent="save">
     <section class="card">
       <div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-bold">部門</h2><RouterLink to="/setup" class="btn"><MessagesSquare class="size-4" />質問形式で見直す</RouterLink></div>
       <SectionsEditor :model-value="draft.sections" @update:model-value="draft = withSections(draft!, $event)" />
