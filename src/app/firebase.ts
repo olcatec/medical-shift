@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app'
+import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 
@@ -11,6 +11,8 @@ const useEmulator = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATOR ===
 export interface AppConfig {
   /** 指定すると、OIDCでのログインボタンを出す。providerId はFirebaseに登録した 'oidc.…' */
   oidc?: { providerId: string; label: string }
+  /** 使うデータベース。別のアプリも使うプロジェクトでだけ指定する（docs/shared-project.md） */
+  database?: string
   /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
   mcp?: boolean
   /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */
@@ -28,10 +30,13 @@ export async function loadConfig(): Promise<AppConfig> {
   return res.json()
 }
 
+/** 指定がなければ、既定のデータベースを使う */
+const databaseOf = (app: FirebaseApp, { database }: AppConfig) => (database ? getFirestore(app, database) : getFirestore(app))
+
 export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; db: Firestore }> {
   if (useEmulator) {
     const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com', appId: '1:1:web:demo', messagingSenderId: '1' })
-    const auth = getAuth(app), db = getFirestore(app)
+    const auth = getAuth(app), db = databaseOf(app, config)
     connectAuthEmulator(auth, 'http://127.0.0.1:19199', { disableWarnings: true })
     connectFirestoreEmulator(db, '127.0.0.1', 18180)
     return { auth, db }
@@ -39,5 +44,5 @@ export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; 
   const res = await fetch('/__/firebase/init.json')
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
   const app = initializeApp({ ...await res.json(), ...(config.notify ? { appId: config.notify.appId } : {}) })
-  return { auth: getAuth(app), db: getFirestore(app) }
+  return { auth: getAuth(app), db: databaseOf(app, config) }
 }

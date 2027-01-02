@@ -1,22 +1,21 @@
 // クラウド版の接続口（Cloud Functions）。docs/ai.md を参照
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
 import loadHighs from 'highs'
 import { version } from '../../package.json'
+import { openDatabase, ORIGIN } from '../functions/env.ts'
 import { solve } from '../solver/solve.ts'
 import { createCloudHandler } from './cloud.ts'
 import { isActive, openAs } from './openAs.ts'
 
 const project = process.env.GCLOUD_PROJECT!
-const origin = process.env.APP_ORIGIN || `https://${project}.web.app`
 
 const prepare = async () => {
   const res = await fetch(`https://${project}.web.app/__/firebase/init.json`)
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
   const config = await res.json() as object
   return createCloudHandler({
-    origin, version, db: getFirestore(),
+    origin: ORIGIN, version, db: openDatabase(),
     clientHosts: (process.env.MCP_CLIENT_HOSTS || 'claude.ai,claude.com,chatgpt.com,openai.com').split(',').map((h) => h.trim()).filter(Boolean),
     verifyIdToken: (token) => getAuth().verifyIdToken(token, true),
     openAs: async (uid) => !(await isActive(getAuth(), uid)) ? null : openAs(config, await getAuth().createCustomToken(uid)),
@@ -32,7 +31,7 @@ export const mcp = onRequest({ region: 'asia-northeast1', memory: '1GiB', cpu: 1
   const handle = await handler.catch((e) => { handler = null; throw e })
   const headers = new Headers()
   for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
-  const response = await handle(new Request(new URL(req.originalUrl, origin), {
+  const response = await handle(new Request(new URL(req.originalUrl, ORIGIN), {
     method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : new Uint8Array(req.rawBody) }))
   res.status(response.status)
   response.headers.forEach((v, k) => { res.setHeader(k, v) })

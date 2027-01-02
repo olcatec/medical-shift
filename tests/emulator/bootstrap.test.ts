@@ -39,6 +39,16 @@ describe('導入コマンド', () => {
     await put(t.projectId, 'facilities/1')
     expect(await inspect(t)).toBe('foreign')
   })
+  it('別のアプリも使うプロジェクトでは、専用のデータベースだけに登録する', async () => {
+    const t = target(`demo-shared-${Date.now()}`), own = { ...t, database: 'shift' }
+    await put(t.projectId, 'orders/1')
+    expect(await inspect(own)).toBe('empty')
+    await registerFacility(own, '病院', 'a@example.com')
+    expect(await inspect(own)).toBe('installed')
+    expect(await renewOwner(own)).toHaveLength(1)
+    // 相手のデータベースには書き込まない
+    expect(await renewOwner(t)).toEqual([])
+  })
   it('入力の形式を確かめる', () => {
     expect([isEmail('a@b.jp'), isEmail('a@b'), isEmail('a b@c.jp')]).toEqual([true, false, false])
     expect([isProjectId('my-hospital-1'), isProjectId('My Hospital'), isProjectId('abc')]).toEqual([true, false, false])

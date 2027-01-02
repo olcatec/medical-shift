@@ -6,8 +6,9 @@ rules_version = '2';
 // - platformAdmins: 運営者。病院の追加と停止だけを行い、シフトや職員の情報は読めない
 service cloud.firestore {
   match /databases/{database}/documents {
+    // 同じプロジェクトの別のアプリが、匿名のログインを使っていることがある
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
     function hasVerifiedEmail(email) {
       return signedIn() && request.auth.token.email_verified == true && request.auth.token.email == email;

@@ -5,6 +5,7 @@
 > 開発中です。初期設定から、休暇希望の収集、シフトの自動作成、手直し、公開、印刷まで動きます。実際の施設での検証はまだ行っていません。
 
 - [自分のFirebaseに導入する](docs/self-hosting.md)
+- [別のアプリも使うFirebaseプロジェクトに置く](docs/shared-project.md)
 - [PC版（Windows）](docs/desktop.md)
 - [通知（端末、Slack、Google Chat、Teams）](docs/notify.md)
 - [AIとの接続（MCP）](docs/ai.md)
