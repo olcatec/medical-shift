@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Ellipsis, History, LockOpen, MessageSquareText, RefreshCw, Send, Undo2, WandSparkles } from '@lucide/vue'
+import { Ellipsis, EyeOff, History, LockOpen, MessageSquareText, RefreshCw, Send, Undo2, WandSparkles } from '@lucide/vue'
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { DraftDoc, VersionDoc } from '../../data/schema.ts'
-import { planOf, rowsOf, type Rows } from '../../domain/build.ts'
+import type { VersionDoc } from '../../data/schema.ts'
+import { planOf, rowsOf } from '../../domain/build.ts'
 import { addMonths, isMonth, monthLabel, thisMonth } from '../../domain/calendar.ts'
 import { check, SHORTAGES, type Issue } from '../../domain/check.ts'
 import { findConflicts } from '../../domain/conflicts.ts'
@@ -28,6 +28,7 @@ import PublishDialog from '../components/PublishDialog.vue'
 import ScheduleTable from '../components/ScheduleTable.vue'
 import VersionList from '../components/VersionList.vue'
 import { hasNotify, session, tellStaff } from '../session.ts'
+import { useDraft } from '../useDraft.ts'
 import { useExport } from '../useExport.ts'
 import { useMonthPlan } from '../useMonthPlan.ts'
 import { useTask } from '../useTask.ts'
@@ -56,8 +57,12 @@ const conflicts = ref<string[]>([])
 const editing = ref<{ staffId: string; day: number } | null>(null)
 watch(month, () => { editing.value = null; publishing.value = false; panel.value = null; focus.value = []; notice.value = ''; conflicts.value = []; auto.cancel() })
 
-const saveDraft = (rows: Rows, locks: DraftDoc['locks']) =>
-  store.commit([{ type: 'set', collection: 'drafts', id: month.value, data: { rows, locks, updatedAt: new Date() } }])
+const { save: saveDraft, undo: undoDraft, canUndo } = useDraft(store, month, draft)
+const undo = () => run(async () => {
+  panelOfIssues.value?.unpick()
+  await undoDraft()
+  notice.value = '1つ前に戻しました'
+})
 
 // 作成が終わると表が置き換わるため、その間の手直しは受け付けない
 const creating = ref(false)
@@ -109,7 +114,7 @@ function savePlan(next: Plan, staffIds: string[], day: number, locked: boolean) 
   void run(() => saveDraft(rowsOf(problem.value!, next), locks))
 }
 const lockCount = computed(() => problem.value?.locks.filter((l) => isLocked(l.staffId, l.day)).length ?? 0)
-const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予定はそのまま残ります。')) void run(() => saveDraft(rows.value, {})) }
+const unlockAll = () => { if (confirm('固定をすべて外しますか？ 予定はそのまま残ります。')) { notice.value = ''; void run(() => saveDraft(rows.value, {})) } }
 
 // 「⋯」から開く枠
 const panel = ref<'versions' | 'message' | null>(null)
@@ -143,6 +148,7 @@ const publish = (note: string, notify: boolean) => run(async () => {
 const message = computed(() => (published.value && session.mode !== 'local' ? publishedMessage(month.value, published.value, versions.value ?? [], location.origin) : ''))
 function restore(v: VersionDoc) {
   if (!confirm(`今の下書きを、第${v.version}版の内容に置き換えますか？ 公開中のシフトは変わりません。`)) return
+  notice.value = ''
   void run(() => saveDraft(rowsOf(problem.value!, planOf(problem.value!, v.rows)), draft.value?.locks ?? {}))
 }
 function unpublish() {
@@ -161,6 +167,7 @@ const counts = computed(() => (problem.value && plan.value ? headcounts(problem.
       <span v-if="published && changed" class="badge badge-warn">未公開の変更あり</span>
       <div class="ml-auto flex flex-wrap items-center gap-2" role="group" aria-label="操作">
         <template v-if="draft && auto.seconds.value === null">
+          <button v-if="canUndo" class="btn" :disabled="busy" @click="undo"><Undo2 class="size-4" /><span class="max-md:sr-only">1つ戻す</span></button>
           <button class="btn" :disabled="busy" @click="create"><RefreshCw class="size-4" />作り直す</button>
           <button class="btn-primary" :disabled="busy || (!!published && !changed)" @click="publishing = true"><Send class="size-4" />{{ published ? '変更を公開' : '公開する' }}</button>
         </template>
@@ -170,7 +177,7 @@ const counts = computed(() => (problem.value && plan.value ? headcounts(problem.
           <button v-if="versions!.length" type="button" class="menu-item" @click="panel = 'versions'"><History class="size-4.5" />公開した版（{{ versions!.length }}）</button>
           <button v-if="lockCount" type="button" class="menu-item" :disabled="busy" @click="unlockAll"><LockOpen class="size-4.5" />固定をすべて外す（{{ lockCount }}件）</button>
           <ExportItems v-if="plan" :exporter="exporter" />
-          <button v-if="published" type="button" class="menu-item text-red-700" :disabled="busy" @click="unpublish"><Undo2 class="size-4.5" />公開を取り消す</button>
+          <button v-if="published" type="button" class="menu-item text-red-700" :disabled="busy" @click="unpublish"><EyeOff class="size-4.5" />公開を取り消す</button>
         </PopMenu>
       </div>
     </template>

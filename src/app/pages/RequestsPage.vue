@@ -4,19 +4,21 @@ import { computed, ref, watch } from 'vue'
 import type { RequestDoc } from '../../data/schema.ts'
 import { addMonths, dateIn, daysOfMonth, thisMonth } from '../../domain/calendar.ts'
 import { requestMessage } from '../../domain/message.ts'
-import { REQUEST_LABEL, toggleRequest, wantsOff, type RequestType } from '../../domain/requests.ts'
+import { toggleRequest, wantsOff, type RequestType } from '../../domain/requests.ts'
 import { activeOf } from '../../domain/staff.ts'
 import AppDialog from '../components/AppDialog.vue'
 import CopyText from '../components/CopyText.vue'
-import DayHeads from '../components/DayHeads.vue'
 import HelpTip from '../components/HelpTip.vue'
 import MonthNav from '../components/MonthNav.vue'
 import NumberField from '../components/NumberField.vue'
 import PageStatus from '../components/PageStatus.vue'
-import RequestMark from '../components/RequestMark.vue'
+import RequestCalendar from '../components/RequestCalendar.vue'
 import RequestPicker from '../components/RequestPicker.vue'
+import RequestTable from '../components/RequestTable.vue'
+import StaffStepper from '../components/StaffStepper.vue'
 import { hasNotify, session, tellStaff } from '../session.ts'
 import { useData } from '../useData.ts'
+import { useNarrow } from '../useMedia.ts'
 import { useOptimistic } from '../useOptimistic.ts'
 import { useTask } from '../useTask.ts'
 
@@ -66,6 +68,15 @@ const type = ref<RequestType>('off')
 /** 日ごとの、休み希望（×と△）の人数 */
 const offs = computed(() => days.value.map((_, i) => active.value.filter((s) => { const t = daysOf(s.id)?.[i + 1]; return !!t && wantsOff(t) }).length))
 const waiting = computed(() => active.value.filter((s) => !daysOf(s.id)))
+
+// スマホでは表の欄が小さく押し間違えやすいので、1人ずつのカレンダーで入れる
+const narrow = useNarrow()
+const VIEWS = { person: '1人ずつ', list: '一覧' }
+const view = ref<keyof typeof VIEWS>('person')
+const who = ref('')
+const person = computed({ get: () => active.value.find((s) => s.id === who.value)?.id ?? active.value[0]?.id ?? '', set: (id) => { who.value = id } })
+const people = computed(() => active.value.map(({ id, name }) => ({ id, name, label: daysOf(id) ? name : `${name}（未入力）` })))
+
 function tap(staffId: string, day: number) {
   const id = `${month.value}_${staffId}`, data = { month: month.value, staffId, days: toggleRequest(daysOf(staffId) ?? {}, day, type.value) }
   void save(id, data.days, () => store.commit([{ type: 'set', collection: 'requests', id, data }]))
@@ -90,35 +101,22 @@ function tap(staffId: string, day: number) {
     </section>
 
     <section class="card" aria-label="希望の一覧">
-      <RequestPicker v-model="type" class="mb-2" />
-      <p class="note flex items-center">種類を選んで、欄を押す（自動で保存）<HelpTip about="希望の入れ方">もう一度押すと消えます。休み希望（×と△）の前日には、当直もオンコールも入りません。</HelpTip></p>
-      <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
-      <div class="grid-frame">
-        <table class="border-collapse text-sm">
-          <thead>
-            <tr>
-              <td class="corner-cell"></td>
-              <DayHeads :days="days" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in active" :key="s.id">
-              <th class="name-cell">{{ s.name }}</th>
-              <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 p-0" :class="{ 'bg-slate-100': d.kind !== 'weekday' }">
-                <button type="button" class="h-8 w-full cursor-pointer" :aria-label="`${s.name} ${i + 1}日: ${daysOf(s.id)?.[i + 1] ? REQUEST_LABEL[daysOf(s.id)![i + 1]!] : 'なし'}`"
-                  @click="tap(s.id, i + 1)"><RequestMark v-if="daysOf(s.id)?.[i + 1]" :type="daysOf(s.id)![i + 1]!" /></button>
-              </td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <th class="name-cell font-normal">休み希望の人数</th>
-              <td v-for="(d, i) in days" :key="d.date" class="border border-slate-200 text-center" :class="[{ 'bg-slate-100': d.kind !== 'weekday' }, offs[i] ? 'font-bold' : 'text-slate-500']"
-                :aria-label="`${i + 1}日の休み希望 ${offs[i]}名`">{{ offs[i] }}</td>
-            </tr>
-          </tfoot>
-        </table>
+      <div v-if="narrow" class="mb-3 flex gap-1.5" role="group" aria-label="見かた">
+        <button v-for="(l, k) in VIEWS" :key="k" type="button" class="page-tab" :aria-pressed="view === k" @click="view = k">{{ l }}</button>
       </div>
+      <p v-if="active.length" class="mb-2 text-sm">未入力 {{ waiting.length }}名<template v-if="waiting.length && waiting.length <= 10">: {{ waiting.map((s) => s.name).join('、') }}</template></p>
+      <p v-if="!active.length" class="note">先に<RouterLink to="/staff" class="text-teal-800 underline">スタッフ</RouterLink>を登録してください。</p>
+      <template v-else-if="narrow && view === 'list'">
+        <p class="note mb-2">欄を押すと、その人のカレンダーを開きます</p>
+        <RequestTable :days="days" :staff="active" :days-of="daysOf" :offs="offs" @tap="(id) => { who = id; view = 'person' }" />
+      </template>
+      <template v-else>
+        <StaffStepper v-if="narrow" v-model="person" class="mb-3" :options="people" />
+        <RequestPicker v-model="type" class="mb-2" />
+        <p class="note flex items-center">種類を選んで、{{ narrow ? '日付' : '欄' }}を押す（自動で保存）<HelpTip about="希望の入れ方">もう一度押すと消えます。休み希望（×と△）の前日には、当直もオンコールも入りません。<template v-if="narrow">日付の下の「休2」は、その日に休みを希望している人数です。</template></HelpTip></p>
+        <RequestCalendar v-if="narrow" :days="days" :requests="daysOf(person) ?? {}" :offs="offs" :name="people.find((p) => p.id === person)?.name" editable @tap="(day) => tap(person, day)" />
+        <RequestTable v-else :days="days" :staff="active" :days-of="daysOf" :offs="offs" @tap="tap" />
+      </template>
     </section>
     <AppDialog v-if="showMessage && isOpen" title="スタッフへの案内文" @close="showMessage = false"><CopyText :text="message" /></AppDialog>
   </template>
