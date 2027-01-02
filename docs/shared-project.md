@@ -59,6 +59,16 @@ npm run deploy
 このアプリは、自分が始めたログインの `state` だけを受け付けます。印が違うログインと、30日を過ぎたログインは外します。
 iPhoneのホーム画面に追加したアプリからは、ログインできないことがあります。
 
+## 紹介ページと問い合わせ
+ログインしていない人がトップを開いたときに、紹介ページを出せます。`config.local.json` に書きます。
+```json
+{ "landing": { "contact": "form", "privacy": "https://id.example.jp/privacy" } }
+```
+`contact` に `"form"` を書くと、問い合わせの画面（`/contact`）を使えます。相手のアプリの既定のデータベースの `contacts` に、次の形で1件ずつ書き込みます。相手の権限ルールがこの書き込みを許し、関数などで運営へ知らせる必要があります。
+`name`、`email`、`category`（いつも「その他」）、`message`（2000文字まで。種類と施設名を含む）、`status`（いつも `pending`）、`createdAt`
+
+別の問い合わせ先があれば、`contact` にそのURLを書きます。
+
 ## 病院を登録する
 ```sh
 npm run setup

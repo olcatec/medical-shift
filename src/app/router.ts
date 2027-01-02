@@ -34,6 +34,7 @@ export const router = createRouter({
     { path: '/join/:facilityId/:code', component: () => import('./pages/JoinPage.vue'), props: true, meta: { outside: true } },
     { path: '/start/:facilityId/:code', component: () => import('./pages/StartPage.vue'), props: true, meta: { outside: true } },
     { path: '/auth/callback', component: () => import('./pages/CallbackPage.vue'), meta: { public: true } },
+    { path: '/contact', component: () => import('./pages/ContactPage.vue'), meta: { public: true } },
     { path: '/demo', component: () => import('./pages/DemoPage.vue'), meta: { public: true } },
     { path: '/:rest(.*)*', redirect: '/' },
   ],

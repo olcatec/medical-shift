@@ -111,7 +111,8 @@ const FAQ = [
         <h2 class="lp-title">まずは、デモで<span class="whitespace-nowrap">1か月分</span>を作ってみる</h2>
         <div class="flex flex-wrap gap-3">
           <RouterLink to="/demo" class="btn border-white px-6 py-3 text-base font-medium text-teal-900"><Play class="size-4.5" />デモを試す</RouterLink>
-          <a v-if="config.landing?.contact" :href="config.landing.contact" class="btn border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">導入を相談する</a>
+          <RouterLink v-if="config.landing?.contact === 'form'" to="/contact" class="btn border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">お問い合わせ</RouterLink>
+          <a v-else-if="config.landing?.contact" :href="config.landing.contact" class="btn border-white bg-transparent px-6 py-3 text-base hover:bg-teal-800">導入を相談する</a>
         </div>
       </div>
     </section>
