@@ -1,6 +1,7 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
+import { browserLocalPersistence, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth, type Auth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
+import type { Handoff } from './handoff.ts'
 
 const useEmulator = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATOR === '1'
 
@@ -13,6 +14,10 @@ export interface AppConfig {
   oidc?: { providerId: string; label: string }
   /** 使うデータベース。別のアプリも使うプロジェクトでだけ指定する（docs/shared-project.md） */
   database?: string
+  /** 別のサイトでのログインを受け取る。指定すると、ほかのログイン方法は出さない（docs/shared-project.md） */
+  handoff?: Handoff
+  /** ログインにApp Checkが要るプロジェクトで指定する。reCAPTCHA Enterpriseのサイトキーと、登録したウェブアプリのID */
+  appCheck?: { siteKey: string; appId: string }
   /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
   mcp?: boolean
   /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */
@@ -33,16 +38,23 @@ export async function loadConfig(): Promise<AppConfig> {
 /** 指定がなければ、既定のデータベースを使う */
 const databaseOf = (app: FirebaseApp, { database }: AppConfig) => (database ? getFirestore(app, database) : getFirestore(app))
 
+/** 受け渡しでは別の窓を使わないので、そのための部品（外部のスクリプト）を読み込まない */
+const authOf = (app: FirebaseApp, { handoff }: AppConfig) => (handoff ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }) : getAuth(app))
+
 export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; db: Firestore }> {
   if (useEmulator) {
     const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com', appId: '1:1:web:demo', messagingSenderId: '1' })
-    const auth = getAuth(app), db = databaseOf(app, config)
+    const auth = authOf(app, config), db = databaseOf(app, config)
     connectAuthEmulator(auth, 'http://127.0.0.1:19199', { disableWarnings: true })
     connectFirestoreEmulator(db, '127.0.0.1', 18180)
     return { auth, db }
   }
   const res = await fetch('/__/firebase/init.json')
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
-  const app = initializeApp({ ...await res.json(), ...(config.notify ? { appId: config.notify.appId } : {}) })
-  return { auth: getAuth(app), db: databaseOf(app, config) }
+  const app = initializeApp({ ...await res.json(), ...(config.notify ? { appId: config.notify.appId } : {}), ...(config.appCheck ? { appId: config.appCheck.appId } : {}) })
+  if (config.appCheck) {
+    const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check')
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(config.appCheck.siteKey), isTokenAutoRefreshEnabled: true })
+  }
+  return { auth: authOf(app, config), db: databaseOf(app, config) }
 }

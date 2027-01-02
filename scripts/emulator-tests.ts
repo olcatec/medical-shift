@@ -14,5 +14,6 @@ const run = (name: string, args: string[]) => new Promise<boolean>((resolve) => 
 const results = await Promise.all([
   run('権限ルールと保存処理', ['node_modules/vitest/vitest.mjs', 'run', '--project', 'emulator']),
   run('画面の通し操作', ['tests/e2e/cloud.ts']),
+  run('受け渡しのログイン', ['tests/e2e/handoff.ts']),
 ])
 process.exitCode = results.every(Boolean) ? 0 : 1

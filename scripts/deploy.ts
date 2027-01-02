@@ -34,6 +34,10 @@ export const onlyOf = (names: string[]) => [...names.map((n) => `functions:${COD
 export function sharedFunctions(local: any, t: Shared): string[] {
   if (local.database !== t.database) throw new Error(`config.local.json の database を "${t.database}" にしてください`)
   if (local.mcp) throw new Error('AIとの接続は、共有のプロジェクトではまだ使えません。config.local.json の mcp を消してください')
+  const { handoff: h, appCheck: a, notify } = local
+  if (h && !(URL.canParse(h.url ?? '') && h.url.startsWith('https://') && h.label && /^[a-z]+$/.test(h.mark ?? ''))) throw new Error('config.local.json の handoff が正しくありません（docs/shared-project.md）')
+  if (a && !(/^[A-Za-z0-9_-]{20,}$/.test(a.siteKey ?? '') && /^1:\d+:web:[0-9a-z]+$/.test(a.appId ?? ''))) throw new Error('config.local.json の appCheck が正しくありません（docs/shared-project.md）')
+  if (a && notify && a.appId !== notify.appId) throw new Error('config.local.json の appCheck.appId と notify.appId を同じにしてください')
   return functionsOf(local)
 }
 
