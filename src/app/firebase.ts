@@ -18,8 +18,8 @@ export interface AppConfig {
   handoff?: Handoff
   /** ログインにApp Checkが要るプロジェクトで指定する。reCAPTCHA Enterpriseのサイトキーと、登録したウェブアプリのID */
   appCheck?: { siteKey: string; appId: string }
-  /** ログインしていない人がトップを開いたときに、紹介ページを出す。contact には、導入の相談先のURLを書ける */
-  landing?: { contact?: string }
+  /** ログインしていない人がトップを開いたときに、紹介ページを出す。contact は相談先のURLか、問い合わせの画面を使う 'form'（docs/shared-project.md）。privacy はプライバシーポリシーのURL */
+  landing?: { contact?: string; privacy?: string }
   /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
   mcp?: boolean
   /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */
@@ -38,7 +38,11 @@ export async function loadConfig(): Promise<AppConfig> {
 }
 
 /** 指定がなければ、既定のデータベースを使う */
-const databaseOf = (app: FirebaseApp, { database }: AppConfig) => (database ? getFirestore(app, database) : getFirestore(app))
+export function openDatabase(app: FirebaseApp, database?: string): Firestore {
+  const db = database ? getFirestore(app, database) : getFirestore(app)
+  if (useEmulator) connectFirestoreEmulator(db, '127.0.0.1', 18180)
+  return db
+}
 
 /** 受け渡しでは別の窓を使わないので、そのための部品（外部のスクリプト）を読み込まない */
 const authOf = (app: FirebaseApp, { handoff }: AppConfig) => (handoff ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }) : getAuth(app))
@@ -46,10 +50,9 @@ const authOf = (app: FirebaseApp, { handoff }: AppConfig) => (handoff ? initiali
 export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; db: Firestore }> {
   if (useEmulator) {
     const app = initializeApp({ projectId: 'demo-medical-shift', apiKey: 'demo', authDomain: 'demo-medical-shift.firebaseapp.com', appId: '1:1:web:demo', messagingSenderId: '1' })
-    const auth = authOf(app, config), db = databaseOf(app, config)
+    const auth = authOf(app, config)
     connectAuthEmulator(auth, 'http://127.0.0.1:19199', { disableWarnings: true })
-    connectFirestoreEmulator(db, '127.0.0.1', 18180)
-    return { auth, db }
+    return { auth, db: openDatabase(app, config.database) }
   }
   const res = await fetch('/__/firebase/init.json')
   if (!res.ok) throw new Error('Firebaseの設定を読み込めません')
@@ -58,5 +61,5 @@ export async function connectFirebase(config: AppConfig): Promise<{ auth: Auth; 
     const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check')
     initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(config.appCheck.siteKey), isTokenAutoRefreshEnabled: true })
   }
-  return { auth: authOf(app, config), db: databaseOf(app, config) }
+  return { auth: authOf(app, config), db: openDatabase(app, config.database) }
 }

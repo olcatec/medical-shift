@@ -64,6 +64,19 @@ try {
     await login.waitFor()
     assert.equal(await intro.count(), 0)
   }
+
+  // 問い合わせ。ここの権限ルールでは断られるので、送れなかったと伝え、書いた内容を残す
+  served = { ...config, landing: { contact: 'form', privacy: `${SITE}/privacy` } }
+  await page.goto(URL_)
+  await page.getByRole('link', { name: 'お問い合わせ' }).click()
+  await page.getByText('使い方', { exact: true }).click()
+  await page.getByLabel('お名前').fill('山田')
+  await page.getByLabel('メールアドレス').fill('contact@example.com')
+  await page.getByLabel('内容').fill('相談です')
+  await page.getByRole('button', { name: '送信する' }).click()
+  await page.getByText('送信できませんでした').waitFor()
+  assert.equal(await page.getByLabel('内容').inputValue(), '相談です')
+  assert.equal(await page.getByLabel('使い方').isChecked(), true)
   served = config
 
   // 別人が作った合鍵や、ほかのサイト宛ての合鍵では入れない
