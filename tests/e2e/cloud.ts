@@ -317,9 +317,10 @@ try {
 
   // 希望どおりになったかと、日付を押したときのメンバー
   await own.getByText(/希望どおり \d\/3日/).waitFor()
-  await own.getByRole('button', { name: /^7 / }).click()
+  const onDuty = own.getByRole('button').filter({ has: staff.getByText('当直', { exact: true }) }).first()
+  await onDuty.click()
   await staff.getByRole('region', { name: '選んだ日のメンバー' }).getByText(/技士 (花子|太郎)/).first().waitFor()
-  await own.getByRole('button', { name: /^7 / }).click()
+  await onDuty.click()
   // カレンダーに取り込むファイル
   await staff.getByRole('button', { name: 'カレンダーに入れる' }).click()
   await staff.getByText('この月だけをファイルで取り込む').click()
