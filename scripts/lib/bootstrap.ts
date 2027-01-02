@@ -5,15 +5,19 @@ const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET
 /** このアプリが最上位に置くコレクション */
 const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants', 'devices', 'calendars']
 
+const databaseOf = (t: Target) => `projects/${t.projectId}/databases/${t.database ?? '(default)'}`
+
 export interface Target {
   projectId: string
   token: string
+  /** 共有のプロジェクトで使う、専用のデータベース */
+  database?: string
   /** エミュレータを使う場合だけ指定する */
   host?: string
 }
 
 async function call<T>(t: Target, path: string, body: object): Promise<T> {
-  const res = await fetch(`${t.host ?? 'https://firestore.googleapis.com'}/v1/projects/${t.projectId}/databases/(default)/documents${path}`, {
+  const res = await fetch(`${t.host ?? 'https://firestore.googleapis.com'}/v1/${databaseOf(t)}/documents${path}`, {
     method: 'POST', body: JSON.stringify(body),
     headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
   })
@@ -64,7 +68,7 @@ export const ownerLink = (origin: string, o: Owner) => `${origin}/start/${o.id}/
 /** 病院と、最初の管理者の招待を登録する */
 export async function registerFacility(t: Target, name: string, ownerEmail: string): Promise<Owner> {
   const id = newId(), code = newId()
-  const base = `projects/${t.projectId}/databases/(default)/documents`
+  const base = `${databaseOf(t)}/documents`
   const create = (path: string, fields: object) => ({ update: { name: `${base}/${path}`, fields }, currentDocument: { exists: false } })
   await call(t, ':commit', { writes: [
     create(`facilities/${id}`, { name: text(name), suspended: { booleanValue: false } }),

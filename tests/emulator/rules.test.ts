@@ -64,6 +64,16 @@ const COLLECTIONS = ['staff', 'settings', 'periods', 'schedules', 'skills', 'aff
 /** 互いに影響しない確認を同時に行う */
 const each = <T>(items: T[], f: (item: T) => Promise<unknown>) => Promise.all(items.map(f))
 
+describe('匿名のログイン', () => {
+  it('同じプロジェクトの別のアプリで匿名のままログインした人は、未ログインと同じに扱う', async () => {
+    const guest = env.authenticatedContext('adminA', { email: 'adminA@x.test', email_verified: true, firebase: { sign_in_provider: 'anonymous', identities: {} } }).firestore()
+    await assertSucceeds(getDoc(doc(as('adminA'), 'facilities/A')))
+    await assertFails(getDoc(doc(guest, 'facilities/A')))
+    await assertFails(getDoc(doc(guest, `facilities/A/invites/${CODE}`)))
+    await assertFails(setDoc(doc(guest, 'devices/caaaaaaaaaaaaaaaaaaaaa'), { uid: 'adminA', updatedAt: serverTimestamp() }))
+  })
+})
+
 describe('病院間の分離', () => {
   it.each(['adminA', 'schedulerA', 'staff1A'])('%s は病院Bの情報を読み書きできない', async (uid) => {
     await assertFails(read(uid, 'facilities/B'))

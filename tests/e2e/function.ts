@@ -1,5 +1,6 @@
 // クラウド版の接続口を、反映するときと同じ形（まとめたファイルと functions の依存関係だけ）で動かす。
 // 準備: npm run build:functions && npm ci --prefix functions
+// 共有のプロジェクト用は、APP_DATABASE を指定してまとめ、2つ目の引数に shared を付ける。名前とデータベースだけを確かめる
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -8,6 +9,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const dir = path.resolve(process.argv[2] ?? 'functions')
+const shared = process.argv[3] === 'shared'
 const PROJECT = 'demo-medical-shift', ORIGIN = `https://${PROJECT}.web.app`
 
 // 反映のときに firebase-tools が読む、関数の一覧
@@ -20,6 +22,14 @@ try {
     if (!list) await new Promise((r) => setTimeout(r, 200))
   }
   const { endpoints } = JSON.parse(list)
+  if (shared) {
+    assert.deepEqual(Object.keys(endpoints).sort(), ['shiftCalendar', 'shiftNotify', 'shiftNotifyDeadline'])
+    assert.equal(endpoints.shiftNotify.eventTrigger.eventFilters.database, process.env.APP_DATABASE)
+    console.log('function (shared): ok')
+    child.kill()
+    process.exit(0)
+  }
+  assert.equal(endpoints.notify.eventTrigger.eventFilters.database, '(default)')
   assert.deepEqual(Object.keys(endpoints).sort(), ['calendar', 'mcp', 'notify', 'notifyDeadline'])
   assert.deepEqual([endpoints.notify.region, endpoints.notifyDeadline.scheduleTrigger.timeZone], [['asia-northeast1'], 'Asia/Tokyo'])
   assert.match(JSON.stringify(endpoints.notify.eventTrigger), /facilities\/\{fid\}\/notices\/\{id\}/)

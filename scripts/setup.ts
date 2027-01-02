@@ -1,13 +1,12 @@
 // 自分のFirebaseプロジェクトに導入する。使い方: npm run setup（docs/self-hosting.md を参照）
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { inspect, isEmail, isProjectId, ownerLink, registerFacility, renewOwner, waitForAccess } from './lib/bootstrap.ts'
+import { inspect, isEmail, isProjectId, ownerLink, registerFacility, renewOwner, waitForAccess, type ProjectState, type Target } from './lib/bootstrap.ts'
+import { accessToken, CLI, currentAccount } from './lib/login.ts'
+import { readShared, type Shared } from './lib/shared.ts'
 
-const require = createRequire(import.meta.url)
-const CLI = require.resolve('firebase-tools/lib/bin/firebase.js')
 const TEMP_CONFIG = 'firebase.setup.json'
 const { values: args } = parseArgs({ options: {
   project: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, location: { type: 'string' },
@@ -18,19 +17,13 @@ class Stop extends Error {}
 const firebase = (...argv: string[]) => spawnSync(process.execPath, [CLI, ...argv], { stdio: 'inherit' }).status === 0
 const run = (...argv: string[]) => { if (!firebase(...argv)) throw new Stop('上のエラーのため中断しました。解決してから、もう一度実行してください。') }
 
-/** firebase-tools のログイン情報から、アクセストークンとメールアドレスを得る */
+/** アクセストークンとメールアドレスを得る。ログインしていなければ、ログインの画面を開く */
 async function authenticate(): Promise<{ token: string; email: string }> {
-  const { requireAuth } = require('firebase-tools/lib/requireAuth')
-  const { getAccessToken } = require('firebase-tools/lib/apiv2')
-  const { getGlobalDefaultAccount } = require('firebase-tools/lib/auth')
-  const account = () => getGlobalDefaultAccount()
-  if (!account()) {
+  if (!currentAccount()) {
     console.log('Firebaseにログインします。ブラウザが開きます。')
     run('login')
   }
-  const current = account()
-  await requireAuth({ user: current?.user, tokens: current?.tokens })
-  return { token: await getAccessToken(), email: current?.user?.email ?? '' }
+  return { token: await accessToken(), email: currentAccount()?.user?.email ?? '' }
 }
 
 const input = createInterface({ input: process.stdin, output: process.stdout })
@@ -46,9 +39,38 @@ async function ask(label: string, given: string | undefined, initial: string, ok
   }
 }
 
+const askName = () => ask('病院名', args.name, '', (v) => v.length > 0 && v.length <= 100, '1〜100文字で入力してください')
+const askEmail = async (initial: string) => (await ask('最初の管理者のメールアドレス', args.email, initial, isEmail, 'メールアドレスを入力してください')).toLowerCase()
+const confirmed = async () => args.yes || /^y(es)?$/i.test(await input.question('実行しますか？ [y/N]: '))
+
+async function relink(target: Target, state: ProjectState, origin: string) {
+  if (args.email !== undefined && !isEmail(args.email)) throw new Stop('メールアドレスの形式が正しくありません')
+  const owners = state === 'installed' ? await renewOwner(target, args.email?.toLowerCase()) : []
+  if (!owners.length) throw new Stop('登録を待っている最初の管理者はいません。')
+  for (const o of owners) console.log(`\n${o.email} だけに渡してください。前のリンクは使えなくなりました。\n  ${ownerLink(origin, o)}`)
+}
+
+/** 別のアプリも使うプロジェクト。反映は npm run deploy だけで行い、ここでは病院の登録だけをする */
+async function addFacility(t: Shared, token: string) {
+  if (args.project !== undefined && args.project !== t.project) throw new Stop(`deploy.local.json のプロジェクト（${t.project}）と違います。`)
+  const target = { projectId: t.project, database: t.database, token }
+  const state = await inspect(target)
+  if (state === 'foreign') throw new Stop(`データベース ${t.database} に、別のアプリのデータがあります。`)
+  if (args['owner-link']) return relink(target, state, t.origin)
+  console.log(`${t.project} のデータベース ${t.database} に、病院を1つ登録します。\n`)
+  const name = await askName(), email = await askEmail('')
+  console.log(`\n  病院名  ${name}\n  管理者  ${email}\n  公開先  ${t.origin}\n`)
+  if (args['dry-run']) return console.log('確認だけを行いました。何も変更していません。')
+  if (!await confirmed()) return console.log('中止しました。何も変更していません。')
+  const owner = await registerFacility(target, name, email)
+  console.log(`\n登録しました。次のリンクを、管理者になる人だけに渡してください。\n  ${ownerLink(t.origin, owner)}`)
+}
+
 async function main() {
+  const shared = readShared()
   const { token, email: account } = await authenticate()
   console.log(`\nログイン中のアカウント: ${account}`)
+  if (shared) return addFacility(shared, token)
   console.log('このアプリ専用のFirebaseプロジェクトが必要です。まだなければ https://console.firebase.google.com/ で作成してください。\n')
 
   const projectId = await ask('プロジェクトID', args.project, '', isProjectId, '英小文字・数字・ハイフンのIDを入力してください（表示名ではありません）')
@@ -58,21 +80,14 @@ async function main() {
   const target = { projectId, token }
   const state = await inspect(target)
   if (state === 'foreign') throw new Stop('このプロジェクトには、別のアプリのデータがあります。上書きを防ぐため中断しました。専用のプロジェクトを作成してください。')
-  if (args['owner-link']) {
-    if (args.email !== undefined && !isEmail(args.email)) throw new Stop('メールアドレスの形式が正しくありません')
-    const owners = state === 'installed' ? await renewOwner(target, args.email?.toLowerCase()) : []
-    if (!owners.length) throw new Stop('登録を待っている最初の管理者はいません。')
-    for (const o of owners) console.log(`\n${o.email} だけに渡してください。前のリンクは使えなくなりました。\n  ${ownerLink(`https://${projectId}.web.app`, o)}`)
-    return
-  }
+  if (args['owner-link']) return relink(target, state, `https://${projectId}.web.app`)
   if (state === 'installed') throw new Stop('このプロジェクトには導入済みです。アプリを更新する場合は、npm run deploy を実行してください。管理者用のリンクを作り直す場合は、npm run setup -- --owner-link を実行してください。')
   const site = await fetch(`https://${projectId}.web.app/`).then((r) => (r.ok ? r.text() : ''), () => '')
   if (site && !site.includes('<title>シフト作成</title>') && !site.includes('Firebase Hosting Setup Complete')) {
     throw new Stop(`https://${projectId}.web.app/ には別のサイトがあります。上書きを防ぐため中断しました。専用のプロジェクトを作成してください。`)
   }
 
-  const name = await ask('病院名', args.name, '', (v) => v.length > 0 && v.length <= 100, '1〜100文字で入力してください')
-  const email = (await ask('最初の管理者のメールアドレス', args.email, account, isEmail, 'メールアドレスを入力してください')).toLowerCase()
+  const name = await askName(), email = await askEmail(account)
   const location = await ask('データの保存地域', args.location, 'asia-northeast1', (v) => /^[a-z]+[a-z0-9-]*$/.test(v), '例: asia-northeast1（東京）、asia-northeast2（大阪）')
 
   console.log(`\n次の内容で導入します。
@@ -83,7 +98,7 @@ async function main() {
   ログイン方法  メールアドレスとGoogle（問い合わせ先として ${account} が表示されます）
   公開先        https://${projectId}.web.app\n`)
   if (args['dry-run']) return console.log('確認だけを行いました。何も変更していません。')
-  if (!args.yes && !/^y(es)?$/i.test(await input.question('実行しますか？ [y/N]: '))) return console.log('中止しました。何も変更していません。')
+  if (!await confirmed()) return console.log('中止しました。何も変更していません。')
 
   if (!await waitForAccess(target, () => console.log('プロジェクトの権限が反映されるのを待っています。作成した直後は数分かかります。'))) {
     throw new Stop(`5分待ちましたが、プロジェクト ${projectId} を操作できません。作成した直後なら、しばらくしてからもう一度実行してください。続く場合は、${account} がプロジェクトの「オーナー」か確認してください。`)

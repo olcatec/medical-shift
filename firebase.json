@@ -2,10 +2,12 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json",
-    "location": "asia-northeast1"
+    "location": "asia-northeast1",
+    "predeploy": "node scripts/check-deploy.ts"
   },
   "hosting": {
     "public": "dist",
+    "predeploy": "node scripts/check-deploy.ts",
     "ignore": [
       "firebase.json",
       "**/.*"

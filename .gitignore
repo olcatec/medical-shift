@@ -10,6 +10,7 @@ release/
 *.pem
 .firebaserc
 config.local.json
+deploy.local.json
 firebase.setup.json
 firebase.deploy.json
 functions/index.js
