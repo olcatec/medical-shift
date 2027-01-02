@@ -48,6 +48,22 @@ try {
   await page.goto(URL_)
   await page.getByText('ログインは準備中です').waitFor()
   assert.equal(await page.getByLabel('メールアドレス').count(), 0)
+
+  // 紹介ページは、トップを開いた人にだけ出す。デモを終えると戻ってくる
+  served = { ...config, landing: { contact: 'https://example.com/contact' } }
+  const intro = page.getByRole('heading', { name: '来月のシフト、' })
+  await page.goto(URL_)
+  await intro.waitFor()
+  assert.equal(await page.getByRole('link', { name: '導入を相談する' }).getAttribute('href'), 'https://example.com/contact')
+  await page.getByRole('link', { name: 'デモを試す' }).first().click()
+  await page.getByRole('heading', { name: 'デモ病院' }).waitFor()
+  await page.getByRole('button', { name: 'デモを終える' }).click()
+  await intro.waitFor()
+  for (const path of ['/shifts', '/?login']) {
+    await page.goto(URL_ + path)
+    await login.waitFor()
+    assert.equal(await intro.count(), 0)
+  }
   served = config
 
   // 別人が作った合鍵や、ほかのサイト宛ての合鍵では入れない
