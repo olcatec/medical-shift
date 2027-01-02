@@ -30,7 +30,7 @@ export const navItems = computed<NavItem[]>(() => [
   ...(isPlanner.value ? [
     { to: '/schedule', label: 'シフト作成', short: '作成', icon: SquarePen },
     { to: '/requests', label: '休暇希望', short: '希望', icon: CalendarCheck2 },
-    { to: '/staff', label: 'スタッフ', icon: Users, tabs: [{ to: '/staff', label: '名簿と習熟度' }, { to: '/affinities', label: '相性' }] },
+    { to: '/staff', label: 'スタッフ', icon: Users, tabs: [{ to: '/staff', label: '名簿' }, { to: '/skills', label: '習熟度' }, { to: '/affinities', label: '相性' }] },
     { to: '/settings', label: '設定', icon: SlidersHorizontal, waiting: waiting.value, tabs: [
       { to: '/settings', label: '勤務の条件' },
       ...some(isAdmin.value, { to: '/members', label: 'メンバーと招待', waiting: waiting.value }),

@@ -70,7 +70,7 @@ export function describeIssue(i: Issue, p: Problem): string {
     cell: () => p.night.includesDay ? `${who}の平日の当直に、日中の部門が入っていません` : `${who}の当直の日に、日中の勤務が入っています`,
     'section-short': () => `${section}が${i.amount}名不足しています`,
     'lead-short': () => `${section}に責任者がいません`,
-    'lead-none': () => `${section}の責任者が登録されていません。「スタッフ」の画面で習熟度を設定してください`,
+    'lead-none': () => `${section}の責任者が登録されていません。「スタッフ」の「習熟度」で設定してください`,
     'night-short': () => `当直が${i.amount}名不足しています`,
     'night-skill-short': () => `当直に${section}ができる人が${i.amount}名不足しています`,
     'oncall-short': () => `${section}のオンコールが${i.amount}名不足しています`,

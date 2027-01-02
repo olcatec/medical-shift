@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { ChevronRight, Plus } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
-import { hasOnCall } from '../../domain/setup.ts'
 import { byOrder } from '../../domain/staff.ts'
 import HelpTip from '../components/HelpTip.vue'
 import NameField from '../components/NameField.vue'
 import PageStatus from '../components/PageStatus.vue'
-import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
 import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
-const { store, collection, document: watchDocument, loadError } = useData()
+const { store, collection, loadError } = useData()
 const { busy, error, run } = useTask()
 const staff = collection('staff')
 const skills = collection('skills')
-const settings = watchDocument('settings', 'main')
 const name = ref('')
 const sorted = computed(() => [...(staff.value ?? [])].sort(byOrder))
-const active = computed(() => sorted.value.filter((s) => s.active))
+/** 担当できる部門がまだない人 */
+const unskilled = computed(() => sorted.value.filter((s) => s.active && !Object.values(skills.value?.find((k) => k.id === s.id)?.levels ?? {}).some((n) => n > 0)))
 
 // 続けて操作しても失わないよう、順番に保存する。内容は、直前の保存が済んでから決める
 let last: Promise<unknown> = Promise.resolve()
@@ -40,13 +38,9 @@ async function add() {
 </script>
 
 <template>
-  <PageStatus :error="loadError || error" :loading="!staff || !skills || settings === undefined" />
-  <template v-if="staff && skills && settings !== undefined">
-    <section class="card mb-4">
-      <h2 class="mb-2 font-bold">習熟度</h2>
-      <SkillMatrix v-if="active.length && settings?.sections.length" :staff="active" :skills="skills" :sections="settings.sections" :has-night="settings.night.need > 0" :has-on-call="hasOnCall(settings)" />
-      <p v-else class="note">スタッフと部門を登録すると入力できます。</p>
-    </section>
+  <PageStatus :error="loadError || error" :loading="!staff || !skills" />
+  <template v-if="staff && skills">
+    <RouterLink v-if="unskilled.length" to="/skills" class="row-link row-link-next mb-4"><span class="flex-1"><b>習熟度が未入力</b> {{ unskilled.length }}名</span><ChevronRight class="size-5 shrink-0 text-slate-400" /></RouterLink>
     <section class="card">
       <h2 class="mb-2 font-bold">名簿 <HelpTip about="休止">「休止にする」と、シフト作成の対象から外れます。終わった月と今月のシフトは残ります。</HelpTip></h2>
       <form class="mb-3 flex gap-2" @submit.prevent="add">

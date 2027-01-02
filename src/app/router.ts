@@ -13,6 +13,8 @@ declare module 'vue-router' {
 
 export const router = createRouter({
   history: desktop ? createWebHashHistory() : createWebHistory(),
+  // 前の画面で下へ送った位置を引き継がない。「戻る」では元の位置に戻す
+  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
     { path: '/', component: () => import('./pages/HomePage.vue') },
     { path: '/setup', component: () => import('./pages/SetupPage.vue'), meta: { needs: 'planner' } },
@@ -23,6 +25,7 @@ export const router = createRouter({
     { path: '/affinities', component: () => import('./pages/AffinitiesPage.vue'), meta: { needs: 'planner' } },
     { path: '/my-requests/:month?', component: () => import('./pages/MyRequestsPage.vue'), props: true },
     { path: '/staff', component: () => import('./pages/StaffPage.vue'), meta: { needs: 'planner' } },
+    { path: '/skills', component: () => import('./pages/SkillsPage.vue'), meta: { needs: 'planner' } },
     { path: '/members', component: () => import('./pages/MembersPage.vue'), meta: { needs: 'admin' } },
     { path: '/data', component: () => import('./pages/DataPage.vue'), meta: { needs: 'keeper' } },
     { path: '/notify', component: () => import('./pages/NotifyPage.vue'), meta: { needs: 'planner' } },

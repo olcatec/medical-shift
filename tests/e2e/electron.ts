@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright'
 import { addMonths, thisMonth } from '../../src/domain/calendar.ts'
-import { openSettings } from './menu.ts'
+import { openSettings, openStaff } from './menu.ts'
 
 const dir = await mkdtemp(path.join(tmpdir(), 'medical-shift-'))
 const launch = async () => {
@@ -127,13 +127,16 @@ try {
   await page.getByRole('button', { name: '技士 二郎 3日: 休み必須' }).waitFor()
 
   // 保存を待たずに続けてタップしても、途中の状態に戻らない
-  await page.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await openStaff(page, '習熟度')
   await page.getByRole('button', { name: '技士 三郎 透析: 担当なし' }).evaluate(async (b: HTMLElement) => {
     for (let i = 0; i < 3; i++) { b.click(); await new Promise((r) => setTimeout(r, 3)) }
   })
   await page.getByRole('button', { name: '技士 三郎 透析: 3 責任者' }).waitFor()
   await page.getByRole('button', { name: '技士 三郎 透析: 3 責任者' }).evaluate((b: HTMLElement) => b.click())
   await page.getByRole('button', { name: '技士 三郎 透析: 担当なし' }).waitFor()
+  // 習熟度がまだない人を、名簿で知らせる
+  await openStaff(page, '名簿')
+  await page.getByRole('link', { name: '習熟度が未入力 2名' }).waitFor()
   // 氏名の変更の直後に別の氏名を変えても、両方残る
   await page.evaluate(() => {
     for (const [from, to] of [['技士 二郎', '技士 次郎'], ['技士 三郎', '技士 三朗']]) {
@@ -166,10 +169,22 @@ try {
   await click('自動作成')
   await page.getByText('作成しました').waitFor({ timeout: 60_000 })
   await page.getByRole('button', { name: /^技士 二郎 3日: 休 希望: 休み必須/ }).waitFor()
-  await click(/^技士 二郎 5日:/)
-  await page.getByRole('dialog').getByRole('button', { name: /^透析/ }).click()
-  await page.getByRole('dialog').getByText('違反: 5日 技士 二郎さんは透析を担当しない設定です').waitFor()
-  await click('決定')
+  const assign = async () => {
+    await click(/^技士 二郎 5日:/)
+    await page.getByRole('dialog').getByRole('button', { name: /^透析/ }).click()
+    await page.getByRole('dialog').getByText('違反: 5日 技士 二郎さんは透析を担当しない設定です').waitFor()
+    await click('決定')
+  }
+  // 手直しは1つ戻せる
+  const fifth = page.getByRole('button', { name: /^技士 二郎 5日:/ }), original = (await fifth.getAttribute('aria-label'))!
+  assert.equal(await page.getByRole('button', { name: '1つ戻す' }).count(), 0)
+  await assign()
+  await page.getByRole('button', { name: /^技士 二郎 5日: 透.* 固定$/ }).waitFor()
+  await click('1つ戻す')
+  await page.getByText('1つ前に戻しました').waitFor()
+  await page.getByRole('button', { name: original, exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '1つ戻す' }).count(), 0)
+  await assign()
   // 指摘は種類ごとにまとまり、押すと内訳が開いて表の欄が目立つ
   await click(/^違反:\s*担当しない部門\s*1件$/)
   await page.getByRole('list', { name: '担当しない部門の内訳' }).getByRole('button', { name: '5日 技士 二郎さんは透析を担当しない設定です' }).click()

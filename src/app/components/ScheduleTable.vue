@@ -14,7 +14,7 @@ const props = defineProps<{
   staff: { id: string; name: string }[]
   sections: { id: string; name: string }[]
   rows: Record<string, Cell[]>
-  /** 自分の行 */
+  /** 自分の行。画面では一番上に出す */
   mine?: string | null
   editable?: boolean
   locks?: Record<string, number[]>
@@ -38,12 +38,17 @@ const describe = (name: string, id: string, d: number) => {
   const c = props.rows[id]?.[d], q = props.requests?.[id]?.[d + 1]
   return `${name} ${d + 1}日: ${c ? cellLabel(c, short.value) : ''}${props.locks?.[id]?.includes(d) ? ' 固定' : ''}${q ? ` 希望: ${REQUEST_LABEL[q]}` : ''}`
 }
+/** 画面では自分の行を一番上に移す。印刷は掲示にも使うので、名簿の順のまま */
+const lines = computed(() => {
+  const me = props.staff.find((s) => s.id === props.mine)
+  return me ? [{ ...me, show: 'print:hidden' }, ...props.staff.map((s) => ({ ...s, show: s === me ? 'hidden print:table-row' : '' }))] : props.staff.map((s) => ({ ...s, show: '' }))
+})
 const frame = useTemplateRef('frame')
 /** その欄が見える位置まで動かす */
 function reveal(f: Focus) {
   const box = frame.value
   if (!box) return
-  const row = Math.max(0, props.staff.findIndex((s) => f.staffIds.includes(s.id))), body = box.querySelector('tbody')!
+  const row = Math.max(0, lines.value.findIndex((s) => f.staffIds.includes(s.id))), body = box.querySelector('tbody')!
   const cell = body.rows[row]!.cells[(f.days?.[0] ?? f.day ?? 0) + 1]!, name = body.rows[row]!.cells[0]!
   box.scrollIntoView({ block: 'nearest' })
   const at = cell.getBoundingClientRect(), view = box.getBoundingClientRect(), left = name.offsetWidth
@@ -55,7 +60,7 @@ defineExpose({ reveal })
 </script>
 
 <template>
-  <div ref="frame" class="grid-frame" :class="{ 'max-h-none': !editable }">
+  <div ref="frame" class="grid-frame" :class="{ 'max-h-none': !editable }" :role="editable ? undefined : 'group'" :aria-label="editable ? undefined : 'シフト表'" :tabindex="editable ? undefined : 0">
     <table class="schedule border-collapse text-xs">
       <thead>
         <tr>
@@ -65,7 +70,7 @@ defineExpose({ reveal })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="s in staff" :key="s.id" :class="{ 'outline-2 outline-teal-600': s.id === mine }">
+        <tr v-for="(s, n) in lines" :key="n" :class="[s.show, { 'outline-2 outline-teal-600': s.id === mine }]">
           <th class="name-cell">{{ s.name }}</th>
           <td v-for="(d, i) in days" :key="d.date" class="h-8 border border-slate-300 p-0 text-center"
             :class="[rows[s.id]?.[i] ? color(rows[s.id]![i]!) : '', { 'outline-2 -outline-offset-2 outline-red-600 print:outline-0': focused(s.id, i) }]">

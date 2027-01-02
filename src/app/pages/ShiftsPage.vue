@@ -96,7 +96,7 @@ const detail = computed(() => {
         <button type="button" class="relative flex min-h-16 cursor-pointer flex-col items-center rounded border p-0.5 pb-4 text-xs" :aria-pressed="picked === i" :aria-current="today === i ? 'date' : undefined"
           :class="[mine[i]?.night ? 'bg-indigo-100' : mine[i] && isOff(mine[i]!) ? 'bg-slate-100 text-slate-600' : 'bg-white', picked === i ? 'border-teal-700 ring-2 ring-teal-700' : 'border-slate-200']" @click="picked = picked === i ? null : i">
           <div :class="today === i ? 'rounded-full bg-teal-700 px-1.5 font-bold text-white' : tone">{{ i + 1 }}<span v-if="today === i" class="sr-only">（今日）</span></div>
-          <div v-for="l in mine[i] ? cellText(mine[i]!, schedule.sections) : []" :key="l" class="font-medium">{{ l }}</div>
+          <div v-for="l in mine[i] ? cellText(mine[i]!, schedule.sections) : []" :key="l" class="text-balance font-medium">{{ l }}</div>
           <span v-if="me && changed[me]?.includes(i)" class="absolute bottom-0 left-0 rounded bg-orange-600 px-0.5 text-white">変</span>
           <span v-if="wish(i)" class="absolute bottom-0 right-0.5 font-bold" :class="wish(i)!.met ? 'text-teal-800' : 'text-red-700'"><RequestMark :type="wish(i)!.type" /><span class="sr-only">{{ wish(i)!.label }}{{ wish(i)!.met ? '（希望どおり）' : '（希望どおりではありません）' }}</span></span>
         </button>

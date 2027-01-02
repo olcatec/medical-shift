@@ -14,7 +14,7 @@ import { openAs } from '../../src/mcp/openAs.ts'
 import { sendNotice } from '../../src/notify/send.ts'
 import { ownerLink, registerFacility } from '../../scripts/lib/bootstrap.ts'
 import { defaultSettings, newSection } from '../../src/domain/setup.ts'
-import { openSettings } from './menu.ts'
+import { openSettings, openStaff } from './menu.ts'
 
 const PROJECT = 'demo-medical-shift'
 const DOCS = `http://127.0.0.1:18180/v1/projects/${PROJECT}/databases/(default)/documents`
@@ -279,12 +279,26 @@ try {
   await admin.getByRole('radio', { name: 'できれば休み' }).click()
   await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).click()
   await staff.getByRole('button', { name: '5日: できれば休み', exact: true }).waitFor()
+  // スマホの幅では1人ずつ入れる。一覧の欄を押しても変わらず、その人のカレンダーが開く
+  await admin.setViewportSize({ width: 390, height: 800 })
+  await admin.getByRole('button', { name: '一覧' }).click()
+  await admin.getByRole('button', { name: '技士 太郎 8日: なし' }).click()
+  assert.equal(await admin.getByLabel('希望を入れる人').locator('option:checked').innerText(), '技士 太郎（未入力）')
+  await admin.getByRole('button', { name: '前の人' }).click()
+  await admin.getByRole('button', { name: '技士 花子 5日: できれば休み（休み希望 1名）' }).click()
+  await admin.getByRole('radio', { name: '休み必須' }).click()
+  await admin.getByRole('button', { name: '技士 花子 5日: なし' }).click()
+  await staff.getByRole('button', { name: '5日: 休み必須', exact: true }).waitFor()
+  await admin.getByRole('radio', { name: 'できれば休み' }).click()
+  await admin.getByRole('button', { name: '技士 花子 5日: 休み必須' }).click()
+  await staff.getByRole('button', { name: '5日: できれば休み', exact: true }).waitFor()
+  await admin.setViewportSize({ width: 1280, height: 720 })
 
   await staff.goto(`${URL_}/members`)
   await staff.getByText('このページを開く権限がありません').waitFor()
 
   // シフトの作成。公開するまでスタッフには見えない
-  await admin.getByRole('link', { name: 'スタッフ', exact: true }).click()
+  await openStaff(admin, '習熟度')
   for (const name of ['技士 花子', '技士 太郎']) {
     await admin.getByRole('button', { name: `${name} 透析: 担当なし` }).click()
     await admin.getByRole('button', { name: `${name} 透析: 1 見習い` }).click()

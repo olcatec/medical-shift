@@ -46,7 +46,7 @@
   .page-tab { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-50 pointer-coarse:min-h-11; }
   .rail-item[aria-current], .menu-item[aria-current] { @apply bg-teal-50 font-bold text-teal-800; }
   .tab-item[aria-current], .tab-item-active { @apply font-bold text-teal-800; }
-  .page-tab[aria-current] { @apply border-teal-700 bg-teal-700 font-medium text-white; }
+  .page-tab[aria-current], .page-tab[aria-pressed="true"] { @apply border-teal-700 bg-teal-700 font-medium text-white; }
 }
 
 @layer components {

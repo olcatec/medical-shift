@@ -68,7 +68,13 @@ const problem = computed(() => {
 })
 
 const bottom = useTemplateRef('bottom')
-watch(step, async () => { await nextTick(); bottom.value?.scrollIntoView({ behavior: 'smooth', block: 'end' }) })
+async function show(next: StepId | null) {
+  step.value = next
+  await nextTick()
+  bottom.value?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+}
+// 途中からなら続きの質問を、見直しなら最初の答えから見せる
+watch(bottom, (b) => { if (b && step.value) void show(step.value) })
 
 function answer(change: (s: Settings) => Settings = (s) => s) {
   const now = step.value!
@@ -77,7 +83,7 @@ function answer(change: (s: Settings) => Settings = (s) => s) {
     next.setupStep = stepAfter(next, now)
     await store.commit([{ type: 'set', collection: 'settings', id: 'main', data: next }])
     draft.value = next
-    step.value = next.setupStep
+    void show(next.setupStep)
   })
 }
 function choosePreset(id: string) {
@@ -110,11 +116,12 @@ async function finishStaff() {
   </div>
   <PageStatus :error="loadError" :loading="!loaded || !staff || !skills" />
   <div v-if="loaded && staff && skills" class="flex flex-col gap-4" aria-live="polite">
+    <p v-if="!step" class="note">直したい答えの「変更」を押すと、その質問だけをやり直せます。</p>
     <template v-for="s in done" :key="s">
       <p class="bubble-ask">{{ QUESTION[s] }}</p>
       <div class="bubble-answer">
         <span>{{ answerOf(draft, s, active.length) }}</span>
-        <button class="ml-3 cursor-pointer text-sm underline" :disabled="busy" :aria-label="`「${answerOf(draft, s, active.length)}」を変更`" @click="step = s">変更</button>
+        <button class="ml-3 cursor-pointer text-sm underline" :disabled="busy" :aria-label="`「${answerOf(draft, s, active.length)}」を変更`" @click="show(s)">変更</button>
       </div>
     </template>
 
