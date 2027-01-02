@@ -28,5 +28,3 @@ export function useData() {
     },
   }
 }
-export const byOrder = <T extends { active: boolean; order: number; id: string }>(a: T, b: T) =>
-  Number(b.active) - Number(a.active) || a.order - b.order || a.id.localeCompare(b.id)

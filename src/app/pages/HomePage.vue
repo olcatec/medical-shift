@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronRight, Moon, Phone, WandSparkles } from '@lucide/vue'
 import { computed, onUnmounted, ref } from 'vue'
-import { addMonths, dayOfWeek, thisMonth, WEEKDAYS } from '../../domain/calendar.ts'
+import { addMonths, dateIn, thisMonth, weekday } from '../../domain/calendar.ts'
 import { dutiesOf, type Duty } from '../../domain/duties.ts'
 import { netChanges } from '../../domain/versions.ts'
 import MyRequestLink from '../components/MyRequestLink.vue'
+import PageStatus from '../components/PageStatus.vue'
 import PlannerCard from '../components/PlannerCard.vue'
 import PushCard from '../components/PushCard.vue'
 import { isPlanner, session } from '../session.ts'
@@ -28,22 +29,21 @@ const me = session.current!.staffId
 const thisShift = watchDocument('schedules', month)
 const nextShift = watchDocument('schedules', next)
 const loaded = computed(() => thisShift.value !== undefined && nextShift.value !== undefined)
-const today = computed(() => `${month.value}-${String(now.value.getDate()).padStart(2, '0')}`)
+const today = computed(() => dateIn(month.value, now.value.getDate()))
 const duties = computed(() => (me && loaded.value ? dutiesOf({ [month.value]: thisShift.value!, [next.value]: nextShift.value! }, me, today.value) : null))
-const dateLabel = ({ day }: Duty) => `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}（${WEEKDAYS[dayOfWeek(day.date)]}）`
+const dateLabel = ({ day }: Duty) => `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}（${weekday(day.date)}）`
 /** いちばん大きく出す勤務。月の初めの公開前などは、明日だけ分かることがある */
 const main = computed(() => duties.value?.today ? { name: '今日', duty: duties.value.today } : duties.value?.tomorrow ? { name: '明日', duty: duties.value.tomorrow } : null)
 const upcoming = computed(() => [{ name: '次の当直', icon: Moon, duty: duties.value?.night }, { name: '次のオンコール', icon: Phone, duty: duties.value?.onCall }]
   .flatMap(({ duty, ...x }) => (duty ? [{ ...x, duty }] : [])))
 const shifts = computed(() => [{ month: month.value, doc: thisShift.value }, { month: next.value, doc: nextShift.value }].map(({ month, doc }) => ({
-  month, doc, changed: me && doc?.changes ? netChanges(doc.changes, me).filter((c) => `${month}-${String(c.day).padStart(2, '0')}` >= today.value).length : 0 })))
+  month, doc, changed: me && doc?.changes ? netChanges(doc.changes, me).filter((c) => dateIn(month, c.day) >= today.value).length : 0 })))
 </script>
 
 <template>
   <h1 class="title">{{ session.current?.facility.name || 'シフト作成' }}</h1>
-  <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
-  <p v-if="settings === undefined || !periods" class="note">読み込み中…</p>
-  <div v-else class="flex max-w-3xl flex-col gap-3">
+  <PageStatus :error="loadError" :loading="settings === undefined || !periods" />
+  <div v-if="settings !== undefined && periods" class="flex max-w-3xl flex-col gap-3">
     <section v-if="isPlanner && !ready" class="card flex flex-wrap items-center gap-3">
       <RouterLink to="/setup" class="btn-primary px-5 py-2.5"><WandSparkles class="size-4.5" />{{ settings ? '続きから始める' : '初期設定を始める' }}</RouterLink>
       <RouterLink v-if="!settings" to="/demo" class="btn">先にデモを試す</RouterLink>

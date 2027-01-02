@@ -72,4 +72,11 @@ export function addMonths(month: string, n: number): string {
 export const monthLabel = (month: string) => `${Number(month.slice(0, 4))}年${Number(month.slice(5))}月`
 /** 端末の日付での今月 */
 export const thisMonth = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
+export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+export const isMonth = (v: string) => MONTH.test(v)
+/** 例: dateIn('2027-01', 5) は 2027-01-05 */
+export const dateIn = (month: string, day: number) => `${month}-${String(day).padStart(2, '0')}`
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
+export const weekday = (date: string) => WEEKDAYS[dayOfWeek(date)]!
+/** 祝日でなければ undefined */
+export const holidayName = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)

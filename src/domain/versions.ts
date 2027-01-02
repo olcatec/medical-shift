@@ -76,5 +76,10 @@ export function netChanges(logs: ChangeLog[], staffId: string): ShiftChange[] {
 }
 
 const names = (x: Named[]) => x.map(({ id, name }) => ({ id, name }))
+const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)
+/** 保存の仕方で項目の順番が変わっても、同じ内容なら同じとみなす */
+export const sameSnapshot = (a: Snapshot, b: Snapshot) =>
+  canonical([a.rows, a.staff, a.sections]) === canonical([b.rows, b.staff, b.sections])
 export const newestFirst = (v: WithId<VersionDoc>[]) => v.toSorted((a, b) => b.version - a.version)
 export const snapshotOf = (rows: Snapshot['rows'], staff: Named[], sections: Named[]): Snapshot => ({ rows, staff: names(staff), sections: names(sections) })

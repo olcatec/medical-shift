@@ -5,6 +5,7 @@ import type { NoticeDoc, WithId } from '../../data/schema.ts'
 import { monthLabel } from '../../domain/calendar.ts'
 import { HOOK_LABEL, hookKind, MAX_HOOKS, type Hook } from '../../notify/hooks.ts'
 import HelpTip from '../components/HelpTip.vue'
+import { dateTime } from '../format.ts'
 import { hasNotify, isAdmin, session, useCloud } from '../session.ts'
 import { describeError, useTask } from '../useTask.ts'
 
@@ -69,7 +70,7 @@ const title = (n: NoticeDoc) => n.type === 'test' ? 'テスト' : `${monthLabel(
       <p v-else-if="!notices.length" class="note">まだありません。</p>
       <ul v-else class="text-sm">
         <li v-for="n in notices" :key="n.id" class="border-b border-slate-100 py-1.5">
-          <span class="mr-3">{{ n.createdAt.toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) }}</span><span class="font-medium">{{ title(n) }}</span>
+          <span class="mr-3">{{ dateTime(n.createdAt) }}</span><span class="font-medium">{{ title(n) }}</span>
           <div v-if="!n.result" class="text-slate-600">送っています…</div>
           <div v-else>
             <span v-if="n.type !== 'test'" class="mr-3">端末 {{ n.result.sent }}台{{ n.result.failed ? `（届かなかった端末 ${n.result.failed}台）` : '' }}</span>

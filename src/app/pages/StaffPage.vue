@@ -3,11 +3,13 @@ import { Plus } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { StaffDoc, WithId } from '../../data/schema.ts'
 import { hasOnCall } from '../../domain/setup.ts'
+import { byOrder } from '../../domain/staff.ts'
 import HelpTip from '../components/HelpTip.vue'
 import NameField from '../components/NameField.vue'
+import PageStatus from '../components/PageStatus.vue'
 import SkillMatrix from '../components/SkillMatrix.vue'
 import StaffBulkAdd from '../components/StaffBulkAdd.vue'
-import { byOrder, useData } from '../useData.ts'
+import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
 const { store, collection, document: watchDocument, loadError } = useData()
@@ -38,9 +40,8 @@ async function add() {
 </script>
 
 <template>
-  <p v-if="loadError || error" class="error mb-2" role="alert">{{ loadError || error }}</p>
-  <p v-if="!staff || !skills || settings === undefined" class="note">読み込み中…</p>
-  <template v-else>
+  <PageStatus :error="loadError || error" :loading="!staff || !skills || settings === undefined" />
+  <template v-if="staff && skills && settings !== undefined">
     <section class="card mb-4">
       <h2 class="mb-2 font-bold">習熟度</h2>
       <SkillMatrix v-if="active.length && settings?.sections.length" :staff="active" :skills="skills" :sections="settings.sections" :has-night="settings.night.need > 0" :has-on-call="hasOnCall(settings)" />

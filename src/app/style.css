@@ -18,6 +18,11 @@
   .row-link { @apply relative flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3; }
   a.row-link { @apply hover:border-teal-700; }
   .row-link-next { @apply border-teal-700 bg-teal-50; }
+  /* 人と日付が並ぶ表。枠の中で送り、上の見出しと左の氏名を残す。.grid-frame の中で使う */
+  .grid-frame { @apply max-h-[70vh] overflow-auto print:max-h-none print:overflow-visible; }
+  .head-cell { @apply sticky top-0 z-20; }
+  .name-cell { @apply sticky left-0 z-10 whitespace-nowrap bg-white pr-3 text-left font-medium; }
+  .corner-cell { @apply sticky left-0 top-0 z-30 bg-white; }
   .progress { @apply h-2 w-32 appearance-none overflow-hidden rounded-full border-0 bg-slate-200; }
   .progress::-webkit-progress-bar { @apply bg-slate-200; }
   .progress::-webkit-progress-value { @apply bg-teal-700; }

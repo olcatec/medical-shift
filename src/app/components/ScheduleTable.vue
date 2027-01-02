@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Lock } from '@lucide/vue'
 import { computed, useTemplateRef } from 'vue'
-import { dayOfWeek, holidaysOf, WEEKDAYS } from '../../domain/calendar.ts'
 import { isOff } from '../../domain/check.ts'
 import { cellLabel, shortNames } from '../../domain/label.ts'
 import { REQUEST_LABEL, REQUEST_MARK, type RequestType } from '../../domain/requests.ts'
 import type { Cell, Day } from '../../domain/types.ts'
+import DayHeads from './DayHeads.vue'
 
 type Focus = { day: number | null; staffIds: string[] }
 const props = defineProps<{
@@ -51,23 +51,21 @@ function reveal(f: Focus) {
     top: f.staffIds.length ? at.top - view.top - (view.height - at.height) / 2 : 0, behavior: 'smooth' })
 }
 defineExpose({ reveal })
-const holiday = (date: string) => holidaysOf(Number(date.slice(0, 4))).get(date)
 </script>
 
 <template>
-  <div ref="frame" class="overflow-auto print:max-h-none print:overflow-visible" :class="{ 'max-h-[70vh]': editable }">
+  <div ref="frame" class="grid-frame" :class="{ 'max-h-none': !editable }">
     <table class="schedule border-collapse text-xs">
       <thead>
         <tr>
-          <th class="sticky left-0 top-0 z-30 bg-white"></th>
-          <th v-for="(d, i) in days" :key="d.date" class="sticky top-0 z-20 min-w-7.5 border border-slate-300 font-normal" :class="focusDays.has(i) ? 'bg-red-700 font-bold text-white print:bg-white print:font-normal print:text-slate-900' : d.kind === 'weekday' ? 'bg-white' : 'bg-slate-200'" :title="holiday(d.date)">
-            {{ i + 1 }}<br />{{ WEEKDAYS[dayOfWeek(d.date)] }}</th>
-          <th v-for="t in ['休', '当直', 'オン\nコール']" :key="t" class="sticky top-0 z-20 whitespace-pre bg-white px-0.5 font-normal">{{ t }}</th>
+          <td class="corner-cell"></td>
+          <DayHeads :days="days" :focus="focusDays" />
+          <th v-for="t in ['休', '当直', 'オン\nコール']" :key="t" class="head-cell whitespace-pre bg-white px-0.5 font-normal">{{ t }}</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="s in staff" :key="s.id" :class="{ 'outline-2 outline-teal-600': s.id === mine }">
-          <th class="sticky left-0 z-10 whitespace-nowrap bg-white pr-2 text-left font-medium">{{ s.name }}</th>
+          <th class="name-cell">{{ s.name }}</th>
           <td v-for="(d, i) in days" :key="d.date" class="h-8 border border-slate-300 p-0 text-center"
             :class="[rows[s.id]?.[i] ? color(rows[s.id]![i]!) : '', { 'outline-2 -outline-offset-2 outline-red-600 print:outline-0': focused(s.id, i) }]">
             <component :is="editable ? 'button' : 'div'" class="relative flex size-full items-center justify-center whitespace-nowrap px-0.5" :class="{ 'cursor-pointer': editable }"

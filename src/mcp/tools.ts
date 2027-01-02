@@ -2,10 +2,11 @@ import { z } from 'zod'
 import type { DraftDoc, RequestDoc, Role } from '../data/schema.ts'
 import type { FacilityStore } from '../data/store.ts'
 import { buildProblem, planOf, rowsOf, type Rows } from '../domain/build.ts'
-import { addMonths, dayOfWeek, daysOfMonth, monthLabel, thisMonth, WEEKDAYS } from '../domain/calendar.ts'
+import { addMonths, daysOfMonth, MONTH, monthLabel, thisMonth, weekday } from '../domain/calendar.ts'
 import { check, type Issue } from '../domain/check.ts'
 import { findConflicts } from '../domain/conflicts.ts'
 import { cellLabel, describeConflict, groupIssues, issueText as describe, shortNames } from '../domain/label.ts'
+import { activeOf } from '../domain/staff.ts'
 import { REQUEST_LABEL, type RequestType } from '../domain/requests.ts'
 import { hasOnCall, KIND_LABEL, KINDS, LEVEL_LABEL } from '../domain/setup.ts'
 import type { Cell, Problem } from '../domain/types.ts'
@@ -40,7 +41,7 @@ export interface Tool {
 const tool = <S extends z.ZodRawShape>(t: Omit<Tool, 'input' | 'run'> & { input: S; run(c: ToolContext, args: z.infer<z.ZodObject<S>>): Promise<string> }): Tool =>
   ({ ...t, input: z.strictObject(t.input) }) as Tool
 
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('月。例: 2027-02')
+const month = z.string().regex(MONTH).describe('月。例: 2027-02')
 const day = z.int().min(1).max(31).describe('日（1〜31）')
 const REQUEST_TYPES = Object.keys(REQUEST_LABEL) as [RequestType, ...RequestType[]]
 const requestChanges = z.array(z.strictObject({
@@ -77,7 +78,7 @@ function table(m: string, staff: Named[], sections: Named[], rows: Rows, marks?:
   const short = shortNames(sections), days = daysOfMonth(m)
   return [
     `凡例: ${sections.map((k) => `${short[k.id]}=${k.name}`).join(' ')} 当=当直 明=当直明け 休=休み *=オンコール（休*心 は、休みで心カテの待機）`,
-    ['スタッフID', '氏名', ...days.map((d, i) => `${i + 1}${WEEKDAYS[dayOfWeek(d.date)]}${d.kind === 'holiday' ? '祝' : ''}`)].join(','),
+    ['スタッフID', '氏名', ...days.map((d, i) => `${i + 1}${weekday(d.date)}${d.kind === 'holiday' ? '祝' : ''}`)].join(','),
     ...staff.map((s) => [s.id, s.name, ...days.map((_, i) => (rows[s.id]?.[i] ? cellLabel(rows[s.id]![i]!, short) : '') + (marks?.(s.id, i) ?? ''))].join(',')),
   ].join('\n')
 }
@@ -171,7 +172,7 @@ export const TOOLS: Tool[] = [
         ...settings.sections.map((k) => `- ${k.id}、${k.name}、${KINDS.map((d) => `${KIND_LABEL[d]}${k.demand[d].need}名`).join(' ')}${k.onCall && KINDS.some((d) => k.onCall!.need[d] > 0) ? `、オンコール ${KINDS.map((d) => `${KIND_LABEL[d]}${k.onCall!.need[d]}名`).join(' ')}` : ''}`),
         `当直: 毎日${settings.night.need}名、最短で${settings.night.minGap}日後。連勤は${settings.maxConsecutive}日まで${hasOnCall(settings) ? '' : '。オンコールなし'}`,
         'スタッフ（ID、氏名、習熟度、当直、オンコール）:',
-        ...staff.filter((s) => s.active).sort((a, b) => a.order - b.order).map((s) => {
+        ...activeOf(staff).map((s) => {
           const k = of.get(s.id)
           return `- ${s.id}、${s.name}、${settings.sections.filter((x) => k?.levels[x.id]).map((x) => `${x.name}:${LEVEL_LABEL[k!.levels[x.id]!]}`).join(' ') || '担当なし'}、当直${k?.canNight ? '可' : '不可'}、オンコール${k?.canOnCall ? '可' : '不可'}`
         }),
@@ -186,7 +187,7 @@ export const TOOLS: Tool[] = [
       const of = new Map(requests.map((r) => [r.staffId, r.days]))
       return [
         `${monthLabel(m)}の希望${period?.deadline ? `（締切 ${dateLabel(period.deadline)}）` : ''}`,
-        ...staff.filter((s) => s.active).sort((a, b) => a.order - b.order).map((s) => `- ${s.id}、${s.name}: ${of.has(s.id) ? requestText(of.get(s.id)!) : '未提出'}`),
+        ...activeOf(staff).map((s) => `- ${s.id}、${s.name}: ${of.has(s.id) ? requestText(of.get(s.id)!) : '未提出'}`),
       ].join('\n')
     },
   }),

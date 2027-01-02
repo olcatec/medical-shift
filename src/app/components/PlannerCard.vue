@@ -3,8 +3,10 @@ import { CalendarCheck2, ChevronRight, SquarePen } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ScheduleDoc } from '../../data/schema.ts'
 import { addMonths, monthLabel } from '../../domain/calendar.ts'
+import { monthDay } from '../format.ts'
 import { session } from '../session.ts'
 import { useData } from '../useData.ts'
+import PageStatus from './PageStatus.vue'
 
 /** 来月のシフトが、いまどの段階にあるか */
 const props = defineProps<{ /** 今月 */ month: string; now: Date; current: ScheduleDoc | null | undefined; next: ScheduleDoc | null | undefined }>()
@@ -33,14 +35,13 @@ const collecting = computed(() => !props.next && !draft.value && (local ? waitin
 
 <template>
   <section class="flex flex-col gap-3" :aria-label="`${monthLabel(target)}のシフトの進み具合`">
-    <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
-    <p v-else-if="!loaded" class="note">読み込み中…</p>
+    <PageStatus v-if="loadError || !loaded" :error="loadError" loading />
     <template v-else>
       <RouterLink to="/requests" class="row-link" :class="{ 'row-link-next': collecting }">
         <CalendarCheck2 class="size-5 shrink-0 text-teal-800" />
         <span class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1"><b>{{ Number(target.slice(5)) }}月の休暇希望</b>
           <span v-if="requestState" class="badge" :class="requestState.style">{{ requestState.label }}</span>
-          <span v-if="local || deadline" class="text-sm text-slate-600"><template v-if="deadline && isOpen">{{ deadline.toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short' }) }}まで・</template>{{ rest }}</span></span>
+          <span v-if="local || deadline" class="text-sm text-slate-600"><template v-if="deadline && isOpen">{{ monthDay(deadline) }}まで・</template>{{ rest }}</span></span>
         <ChevronRight class="size-5 shrink-0 text-slate-400" />
       </RouterLink>
       <RouterLink :to="`/schedule/${target}`" class="row-link" :class="{ 'row-link-next': !collecting && !next }">

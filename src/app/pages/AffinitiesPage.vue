@@ -3,8 +3,10 @@ import { EyeOff } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { AffinityDoc } from '../../data/schema.ts'
 import { pairId } from '../../domain/requests.ts'
+import { activeOf } from '../../domain/staff.ts'
 import HelpTip from '../components/HelpTip.vue'
-import { byOrder, useData } from '../useData.ts'
+import PageStatus from '../components/PageStatus.vue'
+import { useData } from '../useData.ts'
 import { useTask } from '../useTask.ts'
 
 const { store, collection, document: watchDocument, loadError } = useData()
@@ -17,7 +19,7 @@ const STRENGTH: Record<AffinityDoc['strength'], string> = { avoid: 'できれば
 const a = ref('')
 const b = ref('')
 const strength = ref<AffinityDoc['strength']>('avoid')
-const active = computed(() => (staff.value ?? []).filter((s) => s.active).sort(byOrder))
+const active = computed(() => activeOf(staff.value))
 const name = (id: string) => staff.value?.find((s) => s.id === id)?.name ?? '（不明）'
 const save = (x: AffinityDoc) => run(() => store.commit([{ type: 'set', collection: 'affinities', id: pairId(x.a, x.b), data: x }]))
 async function add() {
@@ -27,9 +29,8 @@ async function add() {
 
 <template>
   <p v-if="settings && settings.night.need < 2" class="mb-4 rounded bg-amber-50 p-3 text-sm">今の設定では当直が{{ settings.night.need }}名のため、この設定は使われません。</p>
-  <p v-if="loadError || error" class="error mb-2" role="alert">{{ loadError || error }}</p>
-  <p v-if="!staff || !affinities" class="note">読み込み中…</p>
-  <section v-else class="card">
+  <PageStatus :error="loadError || error" :loading="!staff || !affinities" />
+  <section v-if="staff && affinities" class="card">
     <h2 class="mb-2 font-bold">当直を分けたい2人 <HelpTip about="相性">同じ夜の当直で、できるだけ一緒にならないようにします。人数が足りない日は、一緒になることがあります。</HelpTip></h2>
     <p class="note mb-3 flex items-center gap-1"><EyeOff class="size-4 shrink-0" />スタッフには見えません</p>
     <form class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="add">

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import type { VersionDoc, WithId } from '../../data/schema.ts'
 import type { Day } from '../../domain/types.ts'
 import { diffShifts, newestFirst, type Snapshot } from '../../domain/versions.ts'
+import { dateTime } from '../format.ts'
 import AppDialog from './AppDialog.vue'
 import ScheduleTable from './ScheduleTable.vue'
 
@@ -26,7 +27,7 @@ const count = computed(() => Object.values(marks.value).reduce((n, days) => n + 
     <ul class="text-sm">
       <li v-for="v in list" :key="v.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 py-1.5">
         <span class="font-medium">第{{ v.version }}版</span>
-        <span>{{ v.publishedAt.toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) }}</span>
+        <span>{{ dateTime(v.publishedAt) }}</span>
         <span v-if="v.publishedBy">{{ v.publishedBy }}</span>
         <span v-if="v.version === current" class="badge badge-ok">公開中</span>
         <span class="text-slate-600">{{ v.note }}</span>
