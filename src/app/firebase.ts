@@ -18,6 +18,8 @@ export interface AppConfig {
   handoff?: Handoff
   /** ログインにApp Checkが要るプロジェクトで指定する。reCAPTCHA Enterpriseのサイトキーと、登録したウェブアプリのID */
   appCheck?: { siteKey: string; appId: string }
+  /** ログインしていない人がトップを開いたときに、紹介ページを出す。contact には、導入の相談先のURLを書ける */
+  landing?: { contact?: string }
   /** AIとの接続を使えるようにするか。反映のしかたも変わる（docs/ai.md） */
   mcp?: boolean
   /** お知らせを使えるようにする。どちらもFirebaseで作る公開の値（docs/notify.md） */

@@ -59,7 +59,7 @@ npm run build:functions && npm ci --prefix functions && npm run test:function  #
 | `electron` | PC版の本体。保存、バックアップ、更新 |
 | `functions` | クラウド版の接続口（Cloud Functions）の依存関係。中身は `src/mcp` から作る |
 | `scripts/setup.ts` | 導入コマンド |
-| `site` | 紹介ページ。画像は `scripts/site-shots.ts` で撮り直す |
+| `src/app/pages/LandingPage.vue` | 紹介ページ。`config.local.json` に `"landing": {}` を書くと、ログイン前のトップに出る。画像は `scripts/landing-shots.ts` で撮り直す |
 | `scripts/package.ts`、`scripts/release.ts` | PC版のインストーラーと、更新の署名 |
 
 ## ライセンス

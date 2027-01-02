@@ -48,7 +48,7 @@ export function endReason(claims: Record<string, unknown>, mark: string, now: nu
 export function beginLogin(handoff: Handoff, back: string) {
   const state = crypto.randomUUID()
   sessionStorage.setItem(KEY, JSON.stringify({ state, back: safePath(back) } satisfies Pending))
-  location.replace(`${handoff.url}?${new URLSearchParams({ return: `${location.origin}/auth/callback/`, state })}`)
+  location.assign(`${handoff.url}?${new URLSearchParams({ return: `${location.origin}/auth/callback/`, state })}`)
 }
 /** 受け取った合鍵と戻る場所。どちらも1回しか使えないよう、読んだら消す */
 export function receive(): { token: string | null; back: string } {
