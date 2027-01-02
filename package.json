@@ -27,6 +27,7 @@
     "test:installer": "node tests/e2e/installer.ts",
     "seed": "node scripts/seed-dev.ts",
     "setup": "node scripts/setup.ts",
+    "signup": "node scripts/signup.ts",
     "build:functions": "vite build --config vite.functions.config.ts",
     "deploy": "node scripts/deploy.ts"
   },

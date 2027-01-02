@@ -96,6 +96,23 @@ export function openAccess(db: Firestore) {
       await deleteDoc(invite).catch(console.error) // 残っても、もう使えない
     },
 
+    // 利用者による病院の登録
+    /** 受け付けているか。確かめられないときは、案内を出さない */
+    canSignUp: () => getDoc(doc(db, 'platform', 'signup')).then((d) => d.get('open') === true, () => false),
+    async createFacility(name: string, user: User) {
+      const fid = doc(collection(db, 'facilities')).id, batch = writeBatch(db)
+      batch.set(facility(fid), { name, suspended: false } satisfies FacilityDoc)
+      batch.set(doc(sub(fid, 'members'), user.uid), {
+        uid: user.uid, role: 'admin', staffId: null, name: user.displayName ?? '', email: user.email ?? '',
+      } satisfies MemberDoc)
+      batch.set(doc(db, 'signups', user.uid), { facilityId: fid, createdAt: serverTimestamp() })
+      try {
+        await batch.commit()
+      } catch (e) {
+        throw e instanceof FirebaseError && e.code === 'permission-denied' ? new Error('登録できませんでした。1つのアカウントで登録できる病院は1つだけです。受け付けを止めていることもあります') : e
+      }
+    },
+
     // 招待と参加申請
     async createInvite(fid: string, facilityName: string): Promise<{ code: string; expiresAt: Date }> {
       const code = doc(sub(fid, 'invites')).id

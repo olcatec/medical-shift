@@ -3,7 +3,7 @@ import { createHash, randomInt } from 'node:crypto'
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
 /** このアプリが最上位に置くコレクション */
-const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants', 'devices', 'calendars']
+const OWN = ['facilities', 'ownerInvites', 'platformAdmins', 'mcpCodes', 'mcpGrants', 'devices', 'calendars', 'platform', 'signups']
 
 const databaseOf = (t: Target) => `projects/${t.projectId}/databases/${t.database ?? '(default)'}`
 
@@ -87,6 +87,16 @@ export async function renewOwner(t: Target, email?: string): Promise<(Owner & { 
   if (owners.length) await call(t, ':commit', { writes: owners.map((o) => ({
     update: { name: o.name, fields: { email: text(o.email), codeHash: hash(o.code) } }, updateMask: { fieldPaths: ['email', 'codeHash'] }, currentDocument: { exists: true } })) })
   return owners.map(({ id, code, email }) => ({ id, code, email }))
+}
+
+const SIGNUP = 'platform/signup'
+/** 利用者が自分で病院を登録できるようにするか。権限ルールが、登録のたびに見る */
+export async function setSignup(t: Target, open: boolean) {
+  await call(t, ':commit', { writes: [{ update: { name: `${databaseOf(t)}/documents/${SIGNUP}`, fields: { open: { booleanValue: open } } } }] })
+}
+export async function signupOpen(t: Target): Promise<boolean> {
+  const [row] = await call<{ found?: { fields?: { open?: { booleanValue?: boolean } } } }[]>(t, ':batchGet', { documents: [`${databaseOf(t)}/documents/${SIGNUP}`] })
+  return row?.found?.fields?.open?.booleanValue === true
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
